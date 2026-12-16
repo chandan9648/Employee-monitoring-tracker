@@ -1,0 +1,32 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "employee_sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "organizationId", "order": "ASCENDING"},
+        {"fieldPath": "employeeId", "order": "ASCENDING"},
+        {"fieldPath": "loginAt", "order": "DESCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "employee_sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "organizationId", "order": "ASCENDING"},
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "lastHeartbeatAt", "order": "DESCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "activity_batches",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "organizationId", "order": "ASCENDING"},
+        {"fieldPath": "employeeId", "order": "ASCENDING"},
+        {"fieldPath": "intervalStart", "order": "DESCENDING"}
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
