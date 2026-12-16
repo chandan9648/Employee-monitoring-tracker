@@ -47,14 +47,28 @@ npm run dev
 
 Document IDs are generated server-side. All timestamps are server timestamps.
 
+## Pages
+- `/` sign-in (redirects to the right area after sign-in)
+- Employee / manager: `/me` dashboard (session timer, start/end break, today), `/me/history`, `/me/profile`
+- Admin / HR: `/admin` overview, `/admin/employees`, `/admin/employees/[uid]`, `/admin/attendance`, `/admin/profile`
+- Light/dark theme toggle in the top bar (saved per browser).
+
 ## API routes
-- `POST /api/monitoring/session/start`
-- `POST /api/monitoring/session/heartbeat`
-- `POST /api/monitoring/session/end`
-- `POST /api/monitoring/activity/batch`
-- `GET /api/monitoring/session/current`
-- `GET /api/admin/monitoring/overview`
-- `GET /api/admin/monitoring/employees`
+All routes require `Authorization: Bearer <Firebase ID token>`. Admin routes require `admin` or `hr`.
+- Monitoring: `POST /api/monitoring/session/{start,heartbeat,end}`, `GET /api/monitoring/session/current`, `POST /api/monitoring/activity/batch`, `POST /api/monitoring/break`
+- Self: `GET /api/me/summary?preset=today|yesterday|7d|30d` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`
+- Admin: `GET/POST/PATCH /api/admin/employees`, `GET /api/admin/employees/[uid]`, `GET /api/admin/attendance`, `GET /api/admin/monitoring/overview`
+
+Daily totals are kept in `activity_summaries` (one doc per employee per day, bucketed in `ORG_TIMEZONE`, default `Asia/Kolkata`), so reports read one document per day. Session history needs the `employee_sessions (organizationId, employeeId, loginAt desc)` index from `firestore.indexes.json`; the app shows a create-index link if it is missing.
+
+## First admin
+Claims can't be set from the Firebase Console. Bootstrap the first admin with:
+
+```bash
+node scripts/set-claims.mjs <email> admin <organizationId>
+```
+
+After that, admins add everyone else from the dashboard's "Add employee" button.
 
 All routes require `Authorization: Bearer <Firebase ID token>`. Admin routes require `admin` or `hr`; manager-specific team scoping must be added before production if managers are enabled.
 

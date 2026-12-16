@@ -30,6 +30,32 @@ export const batchSchema = z.object({
   visibility: z.enum(["visible", "hidden"]),
   module: z.string().max(60).default("crm")
 }).refine(v => v.intervalEndMs >= v.intervalStartMs && v.intervalEndMs - v.intervalStartMs <= 30000);
+export const createEmployeeSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  email: z.string().trim().toLowerCase().email().max(120),
+  password: z.string().min(8).max(100),
+  role: z.enum(["admin", "hr", "manager", "employee"]).default("employee"),
+  department: z.string().trim().max(60).optional().default(""),
+  designation: z.string().trim().max(60).optional().default(""),
+  phone: z.string().trim().max(20).optional().default("")
+});
+
+export const updateEmployeeSchema = z.object({
+  uid: z.string().min(10).max(128),
+  disabled: z.boolean().optional(),
+  name: z.string().trim().min(2).max(80).optional(),
+  department: z.string().trim().max(60).optional(),
+  designation: z.string().trim().max(60).optional(),
+  phone: z.string().trim().max(20).optional(),
+  role: z.enum(["admin", "hr", "manager", "employee"]).optional(),
+  password: z.string().min(8).max(100).optional()
+});
+
+export const breakSchema = z.object({
+  sessionId: z.string().min(10).max(100),
+  action: z.enum(["start", "end"])
+});
+
 export const endSchema = z.object({
   sessionId: z.string().min(10).max(100),
   reason: z.enum(["user_logout", "session_expired"]).default("user_logout")

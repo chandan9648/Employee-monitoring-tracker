@@ -1,8 +1,64 @@
 @import "tailwindcss";
 
-:root { color-scheme: dark; }
+/* `dark:` utilities follow the theme toggle (data-theme on <html>), not just the OS setting. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Semantic colour tokens. Components use these (bg-surface, text-muted, border-line…) so one switch re-themes everything. */
+:root, [data-theme=light] {
+  color-scheme: light;
+  --bg: #f4f6fb; --surface: #ffffff; --surface-2: #f1f4f9; --line: #e2e8f0; --line-strong: #cbd5e1;
+  --fg: #0f172a; --muted: #475569; --subtle: #64748b;
+  --brand: #2563eb; --brand-hover: #1d4ed8; --brand-soft: rgba(37, 99, 235, .10); --brand-fg: #1d4ed8;
+  --chart-1: #257de0; --chart-2: #f47230; --tooltip: #0f172a; --tooltip-fg: #f8fafc;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .04);
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0b1120; --surface: #111a2b; --surface-2: #16213a; --line: #24324a; --line-strong: #33445f;
+  --fg: #e8edf7; --muted: #a3b0c5; --subtle: #8391a7;
+  --brand: #3b82f6; --brand-hover: #2563eb; --brand-soft: rgba(59, 130, 246, .15); --brand-fg: #93c5fd;
+  --chart-1: #338ced; --chart-2: #e76624; --tooltip: #0b1220; --tooltip-fg: #e8edf7;
+  --shadow: none;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-fg: var(--brand-fg);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; background: #080d18; color: #e8edf7; font-family: Arial, Helvetica, sans-serif; }
-button, input { font: inherit; }
-.panel { background: #111a2b; border: 1px solid #24324a; border-radius: 16px; }
-.muted { color: #91a0b8; }
+html, body { background: var(--bg); color: var(--fg); }
+body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antialiased; transition: background-color .2s, color .2s; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+/* Material Symbols: keep icons on the text line and stop them being selected/copied with text. */
+.material-symbols-rounded { display: inline-block; line-height: 1; vertical-align: middle; user-select: none; flex-shrink: 0; }
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-surface; box-shadow: var(--shadow); }
+  .input { @apply w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg outline-none transition placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand-soft; }
+  .label { @apply mb-1.5 block text-xs font-medium text-muted; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply bg-brand text-white hover:bg-brand-hover; }
+  .btn-outline { @apply border border-line bg-surface text-fg hover:bg-surface-2; }
+  .btn-ghost { @apply text-muted hover:bg-surface-2 hover:text-fg; }
+  .btn-danger { @apply bg-rose-600 text-white hover:bg-rose-700; }
+  .btn-success { @apply bg-emerald-600 text-white hover:bg-emerald-700; }
+  .btn-warning { @apply bg-amber-500 text-white hover:bg-amber-600; }
+  .btn-sm { @apply px-2.5 py-1.5 text-xs; }
+  .table { @apply w-full text-left text-sm; }
+  .table th { @apply whitespace-nowrap border-b border-line px-3 py-2.5 text-xs font-medium uppercase tracking-wide text-subtle; }
+  .table td { @apply border-b border-line px-3 py-3 align-middle; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+}

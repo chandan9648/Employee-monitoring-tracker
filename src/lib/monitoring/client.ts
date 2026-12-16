@@ -1,5 +1,10 @@
 import { auth } from "@/lib/firebase/client";
 
+/** Error carrying the Firestore "create index" link when the server reports a missing index. */
+export class ApiError extends Error {
+  constructor(message: string, public indexUrl?: string) { super(message); }
+}
+
 export async function monitoringFetch(path: string, body?: unknown, method = "POST") {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in first.");
@@ -10,6 +15,6 @@ export async function monitoringFetch(path: string, body?: unknown, method = "PO
     ...(body ? { body: JSON.stringify(body) } : {})
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Request failed");
+  if (!response.ok) throw new ApiError(data.error || "Request failed", data.indexUrl);
   return data;
 }
