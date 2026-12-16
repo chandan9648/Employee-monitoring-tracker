@@ -34,5 +34,8 @@ test("account management follows rank", () => {
   assert.equal(canManageAccount("hr", "hr"), false);
   assert.equal(canManageAccount("hr", "employee"), true);
   assert.equal(canManageAccount("admin", "super_admin"), false);
-  assert.equal(canManageAccount("admin", "admin"), true);
+  assert.equal(canManageAccount("admin", "admin"), false);
+  assert.equal(canManageAccount("admin", "hr"), true);
+  assert.ok(!assignableRoles("admin").includes("admin"));
+  assert.equal(canManageAccount("super_admin", "admin"), true);
 });

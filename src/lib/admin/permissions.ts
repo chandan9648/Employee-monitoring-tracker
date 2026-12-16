@@ -83,17 +83,19 @@ export function grantablePermissions(actorRole: string, actorPerms: Permission[]
   return actorRole === "super_admin" ? ALL_PERMISSIONS : actorPerms;
 }
 
-/** Roles `actor` may give to someone. super_admin: any; admin: admin and below; hr: manager and employee. */
+/** Roles `actor` may give to someone. super_admin: any; admin: hr and below; hr: manager and employee. */
 export function assignableRoles(actorRole: string): Role[] {
   if (actorRole === "super_admin") return [...ROLES];
-  if (actorRole === "admin") return ["admin", "hr", "manager", "employee"];
+  if (actorRole === "admin") return ["hr", "manager", "employee"];
   if (actorRole === "hr") return ["manager", "employee"];
   return [];
 }
 
-/** Whether `actor` may edit, deactivate or delete an account that currently has `targetRole`. */
+/**
+ * Whether `actor` may edit, deactivate or delete an account that currently has `targetRole`. Only strictly lower
+ * roles (super_admin manages everyone): an admin can’t reset another admin’s password or email and act as them.
+ */
 export function canManageAccount(actorRole: string, targetRole: string) {
   if (actorRole === "super_admin") return true;
-  if (actorRole === "admin") return targetRole !== "super_admin";
   return roleRank(actorRole) > roleRank(targetRole);
 }

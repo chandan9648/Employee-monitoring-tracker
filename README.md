@@ -90,7 +90,7 @@ Daily totals are kept in `activity_summaries` (one doc per employee per day, buc
 | `hr` | admin console | employees, attendance, breaks, leave, tasks, reports (an Admin or Super Admin can change it) |
 | `manager`, `employee` | employee panel | own data only |
 
-Per-organization overrides live in `company_settings/{org}.rolePermissions` and are edited on Roles & Permissions. Rules enforced on the server: only roles strictly below your own can be edited; you can only grant permissions you hold; nobody can change their own role or permissions; leave can't be self-approved. Role changes revoke the user's tokens so they take effect on the next request.
+Per-organization overrides live in `company_settings/{org}.rolePermissions` and are edited on Roles & Permissions. Rules enforced on the server: only roles strictly below your own can be edited, and only accounts strictly below your own can be created, edited, reset, deactivated or deleted (Super Admin manages admins); you can only grant permissions you hold; nobody can change their own role or permissions; leave can't be self-approved. Role changes revoke the user's tokens so they take effect on the next request.
 
 ## Security
 - ID tokens verified (with revocation check) on every API; role and organization come from custom claims only.
@@ -98,6 +98,8 @@ Per-organization overrides live in `company_settings/{org}.rolePermissions` and 
 - **Rate limits** (per minute, in-memory per server instance): 900 per IP, 300 per user, 240 admin requests, 30 employee writes, 20 sensitive admin actions (create employee, password reset, role changes), 10 exports. Responses are `429` with `Retry-After`. With several instances, add an edge/WAF limit as well.
 - **App Check** (optional): set `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` to send App Check tokens, then `APP_CHECK_ENFORCE=true` to require them.
 - Audit logs have no update or delete endpoint; rules deny client access.
+- Nobody edits or approves their own attendance, corrections or leave.
+- Security headers on every response: `X-Frame-Options: DENY` / `frame-ancestors none`, `nosniff`, strict referrer, Permissions-Policy, HSTS; API responses are `no-store`.
 - Exports need `reports.export`, are rate-limited and audit-logged with their filters. CSV cells are protected against formula injection.
 - The tracker never records typed text, passwords, form contents or screenshots — only counts and active/idle time.
 

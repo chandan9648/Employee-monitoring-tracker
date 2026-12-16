@@ -27,6 +27,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const pre = (await ref.get()).data();
     if (!pre || pre.organizationId !== org) throw new Error("NOT_FOUND");
     const emp = (await directory(org)).find(e => e.employeeId === pre.employeeId);
+    if (emp && emp.uid === user.uid) throw new Error("FORBIDDEN"); // nobody approves their own correction
     const settings = withShift(await getSettings(org), (await getShifts(org)).find(s => s.id === emp?.shiftId));
     await db.runTransaction(async tx => {
       const c = (await tx.get(ref)).data();

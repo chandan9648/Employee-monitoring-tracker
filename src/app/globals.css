@@ -56,6 +56,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Material Symbols: keep icons on the text line and stop them being selected/copied with text. */
 .material-symbols-rounded { display: inline-block; line-height: 1; vertical-align: middle; user-select: none; flex-shrink: 0; }
 
+/* Pointer cursor on everything clickable (Tailwind v4 leaves buttons on the default arrow). */
+@layer base {
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href], summary, select:not(:disabled),
+  label:has(> input[type="checkbox"]:not(:disabled)), label:has(> input[type="radio"]:not(:disabled)), label[for],
+  input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input[type="file"]:not(:disabled),
+  input[type="color"]:not(:disabled), input[type="range"]:not(:disabled) { cursor: pointer; }
+  input[type="date"]::-webkit-calendar-picker-indicator, input[type="month"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+  button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+}
+
 @layer components {
   .card { @apply rounded-2xl border border-line bg-surface; box-shadow: var(--shadow); }
   .input { @apply w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg outline-none transition placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand-soft; }

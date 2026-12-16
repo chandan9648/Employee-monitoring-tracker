@@ -62,7 +62,7 @@ export function SignIn() {
                 <input id="email" className="input !pl-10" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={e => setEmail(e.target.value)} required /></div></div>
             <div><div className="flex items-center justify-between"><label className="label" htmlFor="password">Password</label><button type="button" onClick={() => void forgot()} className="mb-1.5 text-xs font-medium text-brand-fg hover:underline">Forgot password?</button></div>
               <div className="relative"><Icon name="lock" size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-                <input id="password" className="input !px-10" type={show ? "text" : "password"} autoComplete="current-password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required />
+                <input id="password" className="input !px-10" type={show ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required />
                 <button type="button" onClick={() => setShow(s => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:text-fg" aria-label={show ? "Hide password" : "Show password"}><Icon name={show ? "visibility_off" : "visibility"} size={18} /></button></div></div>
             {error && <Alert tone="rose">{error}</Alert>}
             {info && <Alert tone="blue">{info}</Alert>}

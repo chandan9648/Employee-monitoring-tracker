@@ -7,6 +7,8 @@ import type { NextRequest } from "next/server";
  */
 const windows = new Map<string, number[]>();
 let lastSweep = 0;
+/** Hard cap on tracked keys, so rotating spoofed IPs can’t grow memory without bound. */
+const MAX_KEYS = 50_000;
 
 export class RateLimitError extends Error {
   constructor(public retryAfter: number) { super("RATE_LIMITED"); }
@@ -22,10 +24,12 @@ export function rateLimit(key: string, limit: number, windowMs = 60_000) {
   }
   hits.push(now);
   windows.set(key, hits);
-  // Drop idle keys now and then so memory stays bounded.
-  if (now - lastSweep > 60_000) {
+  // Drop idle keys now and then (or at once when the map is too big) so memory stays bounded.
+  if (now - lastSweep > 60_000 || windows.size > MAX_KEYS) {
     lastSweep = now;
-    for (const [k, v] of windows) if (!v.length || now - v[v.length - 1] > 10 * 60_000) windows.delete(k);
+    for (const [k, v] of windows) if (!v.length || now - v[v.length - 1] > windowMs) windows.delete(k);
+    // Still too many live keys: forget the oldest ones (Map keeps insertion order).
+    if (windows.size > MAX_KEYS) for (const k of [...windows.keys()].slice(0, windows.size - MAX_KEYS)) windows.delete(k);
   }
 }
 
