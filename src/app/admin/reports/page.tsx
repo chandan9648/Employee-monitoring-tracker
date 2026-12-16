@@ -13,7 +13,7 @@ type Cell = string | number | null;
 type Report = { title: string; subtitle: string; columns: { key: string; label: string; type?: ColType }[]; rows: Record<string, Cell>[]; totalRows: number; truncated: boolean };
 
 /** Same display rules as the server's export (durations are seconds, shown as hours). */
-export function cellText(v: Cell | undefined, type: ColType = "text") {
+function cellText(v: Cell | undefined, type: ColType = "text") {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v !== "number") return v;
   if (type === "hours") return `${(v / 3600).toFixed(2)}h`;

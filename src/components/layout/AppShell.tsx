@@ -12,12 +12,6 @@ import { ConfirmHost, confirmDialog } from "@/components/ui/feedback";
 
 export type NavItem = { href: string; label: string; icon: string; exact?: boolean };
 
-export const ADMIN_NAV: NavItem[] = [
-  { href: "/admin", label: "Overview", icon: "space_dashboard", exact: true },
-  { href: "/admin/employees", label: "Employees", icon: "group" },
-  { href: "/admin/attendance", label: "Attendance", icon: "event_available" },
-  { href: "/admin/profile", label: "My profile", icon: "account_circle" }
-];
 export const STAFF_NAV: NavItem[] = [
   { href: "/me", label: "Dashboard", icon: "space_dashboard", exact: true },
   { href: "/me/attendance", label: "My Attendance", icon: "event_available" },

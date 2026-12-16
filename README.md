@@ -8,14 +8,15 @@ Enterprise-oriented CRM-only employee activity monitoring starter.
 - Session start, heartbeat, activity batch and session end API routes.
 - Browser-only activity counts: mouse clicks, double clicks, keyboard interaction counts and scroll events.
 - Idle/visibility detection; no typed text, key values, form contents, screenshots or mouse coordinates are collected.
-- Admin overview UI, employee activity page, basic Firestore data model and security rules.
+- Enterprise admin console (super admin / admin / HR): dashboard, employee management, live monitoring, attendance, breaks, tasks, leave, performance, departments, reports & exports, notifications, roles & permissions, audit logs, system settings.
+- Employee self-service panel, Firestore data model and deny-all security rules.
 - Server-side validation, session ownership checks, idempotency and role/organization checks.
 
 ## Important production notes
 This is a starter implementation, not a certified workforce surveillance product. Notify employees, obtain appropriate acknowledgement, publish a monitoring policy, set retention periods and restrict access. Do not use click counts as a standalone productivity score. Browser monitoring cannot reliably detect exact OS logout, computer sleep or browser-close time; missing heartbeats are treated as a connection gap and reconciled as such.
 
 The demo authorization expects custom Firebase claims:
-- `role`: `admin`, `hr`, `manager`, or `employee`
+- `role`: `super_admin`, `admin`, `hr`, `manager`, or `employee`
 - `organizationId`: tenant identifier
 - `employeeId`: employee identifier (optional fallback to Firebase UID)
 
@@ -37,9 +38,9 @@ npm run dev
 7. Open http://localhost:3000.
 
 ## Firestore collections
-`employees`, `employee_sessions`, `activity_batches`, `activity_summaries`, `attendance`, `employee_breaks`, `employee_tasks`, `leave_requests`, `attendance_corrections`, `notifications`, `support_tickets`, `audit_logs`, `monitoring_settings`.
+`employees`, `employee_sessions`, `activity_batches`, `activity_summaries`, `attendance`, `employee_breaks`, `employee_tasks`, `leave_requests`, `attendance_corrections`, `notifications`, `support_tickets`, `audit_logs`, `monitoring_settings`, and for the admin panel `company_settings`, `departments`, `holidays`, `shifts`.
 
-Document IDs are generated server-side and all timestamps are server timestamps. The browser never touches Firestore directly: `firestore.rules` is deny-all, and every read/write goes through an API route that verifies the ID token (with revocation check) and takes `organizationId` / `employeeId` from the custom claims, never from the request.
+Document IDs are generated server-side and all timestamps are server timestamps. The browser never touches Firestore directly: `firestore.rules` is deny-all, and every read/write goes through an API route that verifies the ID token (with revocation check) and takes `organizationId` / `employeeId` / role from the custom claims, never from the request. Because of this, "real-time" admin screens poll the API (Live Monitoring every 5–30 s, selectable) instead of using client listeners.
 
 Deploy rules and indexes with the Firebase CLI:
 
@@ -47,90 +48,87 @@ Deploy rules and indexes with the Firebase CLI:
 firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-Composite indexes (in `firestore.indexes.json`):
-- `employee_sessions (organizationId, employeeId, loginAt desc)` — session history
-- `employee_sessions (organizationId, status, lastHeartbeatAt desc)` — admin live view
-- `activity_batches (organizationId, employeeId, intervalStart desc)` — activity timeline
-- `notifications (organizationId, employeeId, createdAt desc)` — notification list
-
-If one is missing, the page shows a "create index" link; open it, wait 1–2 minutes, reload.
+All composite indexes are in `firestore.indexes.json` (sessions, activity batches, summaries and attendance by org + date, audit logs by org/category/actor + time, admin notifications). If one is missing, the page shows a "create index" link; open it, wait 1–2 minutes, reload.
 
 ## Pages
 - `/` sign-in (redirects to the right area after sign-in)
 - **Employee self-service panel** (roles `employee`, `manager`), in sidebar order:
-  `/me` Dashboard · `/me/attendance` My Attendance (calendar, day details, correction requests) · `/me/activity` My Activity (hourly chart, minute timeline, modules, sessions) · `/me/hours` Working Hours · `/me/breaks` Break Management (lunch / tea / personal with limits) · `/me/tasks` My Tasks (update status, progress, note) · `/me/leave` Leave Management (balances, apply, cancel pending) · `/me/performance` My Performance (daily / weekly / monthly, with how each figure is calculated) · `/me/notifications` Notifications · `/me/profile` My Profile (phone, photo, password, active devices, log out everywhere) · `/me/support` Help & Support (tickets, HR contact, FAQ)
-- Admin / HR: `/admin`, `/admin/employees`, `/admin/employees/[uid]`, `/admin/attendance`, `/admin/profile`
-- Light/dark theme toggle in the top bar (saved per browser).
+  `/me` Dashboard · `/me/attendance` · `/me/activity` · `/me/hours` · `/me/breaks` · `/me/tasks` · `/me/leave` · `/me/performance` · `/me/notifications` · `/me/profile` · `/me/support`
+- **Admin console** (roles `super_admin`, `admin`, `hr`; each menu item is shown only with its permission):
+  - MAIN: `/admin` Dashboard · `/admin/employees` Employee Management (+ `/admin/employees/[uid]` profile with attendance calendar, activity timeline, sessions, leave) · `/admin/monitoring` Live Monitoring · `/admin/attendance` Attendance Management (daily, monthly matrix, corrections, reports) · `/admin/breaks` Break Management
+  - WORKFORCE: `/admin/tasks` · `/admin/leaves` · `/admin/performance` · `/admin/departments`
+  - REPORTS: `/admin/reports` Reports & Analytics (10 report types with preview) · `/admin/exports` Export Center (Excel / CSV / PDF + export history)
+  - SYSTEM: `/admin/notifications` · `/admin/roles` Roles & Permissions · `/admin/audit` Audit Logs · `/admin/settings` System Settings · `/admin/profile`
+- Global search (Ctrl+K), collapsible sidebar, light/dark theme.
 
 ## API routes
-All routes require `Authorization: Bearer <Firebase ID token>`. Employee routes accept roles `employee`/`manager` and only ever return the caller's own data; admin routes require `admin` or `hr`. Request bodies are validated with Zod; sensitive actions are written to `audit_logs`.
-- Monitoring: `POST /api/monitoring/session/{start,heartbeat,end}`, `GET /api/monitoring/session/current`, `POST /api/monitoring/activity/batch`
-- Employee:
-  - `GET /api/employee/dashboard`
-  - `GET, PATCH /api/employee/profile` (PATCH: `phone`, `photo` only — role, organization and department are ignored)
-  - `GET /api/employee/attendance?month=YYYY-MM`, `POST /api/employee/attendance/correction`
-  - `GET /api/employee/activity?date=&hour=`, `GET /api/employee/sessions?preset=`, `DELETE /api/employee/sessions` (log out from all devices)
-  - `POST /api/employee/breaks/start`, `POST /api/employee/breaks/end`, `GET /api/employee/breaks`
-  - `GET /api/employee/tasks`, `PATCH /api/employee/tasks/[id]` (status / progress / note only)
-  - `GET, POST /api/employee/leave`, `DELETE /api/employee/leave/[id]` (cancel a pending request)
-  - `GET, PATCH, POST /api/employee/notifications`, `PATCH /api/employee/notifications/[id]`
-  - `GET /api/employee/performance?view=daily|weekly|monthly`
-  - `GET, POST /api/employee/support`
-- Admin profile summary: `GET /api/me/summary`
-- Admin: `GET/POST/PATCH /api/admin/employees`, `GET /api/admin/employees/[uid]`, `GET /api/admin/attendance`, `GET /api/admin/monitoring/overview`
+All routes require `Authorization: Bearer <Firebase ID token>` and validate bodies with Zod. Sensitive actions are written to `audit_logs`.
+- Monitoring (tracker): `POST /api/monitoring/session/{start,heartbeat,end}`, `GET /api/monitoring/session/current`, `POST /api/monitoring/activity/batch`
+- Employee (own data only): `/api/employee/{dashboard,profile,attendance,attendance/correction,activity,sessions,breaks,breaks/start,breaks/end,tasks,tasks/[id],leave,leave/[id],notifications,notifications/[id],performance,support}`
+- Admin (every route checks a permission server-side):
+  - `GET /api/admin/me`, `GET /api/admin/dashboard`
+  - `GET, POST /api/admin/employees` · `GET, PATCH, DELETE /api/admin/employees/[uid]` · `POST /api/admin/employees/[uid]/reset` · `POST /api/admin/employees/sync`
+  - `GET /api/admin/monitoring/{overview,employees,activity,sessions}`
+  - `GET /api/admin/attendance?view=daily|monthly` · `PATCH /api/admin/attendance/[id]` · `GET /api/admin/attendance/corrections` · `PATCH /api/admin/attendance/corrections/[id]` · `GET /api/admin/attendance/reports`
+  - `GET /api/admin/breaks`, `GET /api/admin/breaks/reports`
+  - `GET, POST /api/admin/tasks` · `PATCH, DELETE /api/admin/tasks/[id]`
+  - `GET /api/admin/leaves` · `PATCH /api/admin/leaves/[id]`
+  - `GET /api/admin/performance`
+  - `GET /api/admin/reports` (preview) · `POST /api/admin/reports/export` (file) · `GET /api/admin/reports/export` (history)
+  - `GET, POST /api/admin/departments` · `PATCH, DELETE /api/admin/departments/[id]`
+  - `GET, POST /api/admin/holidays` · `DELETE /api/admin/holidays/[id]` · `GET, POST /api/admin/shifts` · `PATCH, DELETE /api/admin/shifts/[id]`
+  - `GET, PATCH /api/admin/settings` · `POST /api/admin/settings/retention`
+  - `GET, PATCH /api/admin/roles` · `GET, POST /api/admin/audit-logs` · `GET, PATCH /api/admin/notifications` · `PATCH /api/admin/notifications/[id]`
 
-Daily totals are kept in `activity_summaries` (one doc per employee per day, bucketed in `ORG_TIMEZONE`, default `Asia/Kolkata`), so reports read one document per day.
+Daily totals are kept in `activity_summaries` (one doc per employee per day, bucketed in `ORG_TIMEZONE`, default `Asia/Kolkata`).
 
-## Organization policy (`monitoring_settings/{organizationId}`)
-Optional; any field left out uses the default shown.
+## Roles & permissions
+| Role | Area | Default permissions |
+|---|---|---|
+| `super_admin` | admin console | everything |
+| `admin` | admin console | everything (a Super Admin can narrow it) |
+| `hr` | admin console | employees, attendance, breaks, leave, tasks, reports (an Admin or Super Admin can change it) |
+| `manager`, `employee` | employee panel | own data only |
 
-```json
-{
-  "shift": { "start": "09:30", "end": "18:30", "lateGraceMinutes": 15, "earlyLeaveGraceMinutes": 15 },
-  "workingDays": [1, 2, 3, 4, 5, 6],
-  "holidays": ["2026-01-26"],
-  "presentMinHours": 6,
-  "expectedDailyHours": 8,
-  "leavePolicy": { "casual": 12, "sick": 10, "paid": 15 },
-  "breakLimits": { "lunch": 45, "tea": 15, "personal": 15, "dailyTotal": 75 },
-  "idleReminderMinutes": 10,
-  "hrContact": { "name": "HR Desk", "email": "hr@example.com", "phone": "+91 ..." }
-}
-```
-`workingDays` uses 0 = Sunday. An employee can have a personal `leaveQuota` (same shape as `leavePolicy`), `joiningDate` (YYYY-MM-DD) and `reportingManager` on their `employees/{uid}` doc.
+Per-organization overrides live in `company_settings/{org}.rolePermissions` and are edited on Roles & Permissions. Rules enforced on the server: only roles strictly below your own can be edited; you can only grant permissions you hold; nobody can change their own role or permissions; leave can't be self-approved. Role changes revoke the user's tokens so they take effect on the next request.
 
-## Data that HR / managers create
-The employee panel only reads and updates these; there is no admin screen for them yet, so create or review them in the Firebase console (or a future admin tool):
-- **Task** — `employee_tasks/{auto}`: `organizationId`, `assigneeEmployeeId`, `title`, `description`, `priority` (low|medium|high|urgent), `status` (pending), `progress` (0), `dueDate` (YYYY-MM-DD), `assignedByName`, `createdAt`. Employees can't reassign or edit the title.
-- **Leave decision** — on `leave_requests/{id}` set `status` to `approved` or `rejected`, plus `decidedAt` (timestamp) and optional `decisionNote`. The employee is notified on their next visit.
-- **Attendance correction** — on `attendance_corrections/{id}` set `status` (approved|rejected), `reviewedAt`, `reviewedBy`, `reviewNote`, and fix the matching `attendance` doc.
-- **Support ticket** — on `support_tickets/{id}` set `status` (in_progress|resolved|closed) and `response`.
+## Security
+- ID tokens verified (with revocation check) on every API; role and organization come from custom claims only.
+- Organization isolation on every query and document read.
+- **Rate limits** (per minute, in-memory per server instance): 900 per IP, 300 per user, 240 admin requests, 30 employee writes, 20 sensitive admin actions (create employee, password reset, role changes), 10 exports. Responses are `429` with `Retry-After`. With several instances, add an edge/WAF limit as well.
+- **App Check** (optional): set `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` to send App Check tokens, then `APP_CHECK_ENFORCE=true` to require them.
+- Audit logs have no update or delete endpoint; rules deny client access.
+- Exports need `reports.export`, are rate-limited and audit-logged with their filters. CSV cells are protected against formula injection.
+- The tracker never records typed text, passwords, form contents or screenshots — only counts and active/idle time.
+
+## Data retention
+Detailed activity samples (`activity_batches`) older than the retention period (System Settings → Privacy & data, default 180 days) are removed by `POST /api/admin/settings/retention`. Run it from the UI, or schedule it daily (e.g. Cloud Scheduler) with header `x-cron-secret: <CRON_SECRET>`.
+
+## Environment
+See `.env.example`: Firebase web config, `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` (server only — never expose), `ORG_TIMEZONE`, `NEXT_PUBLIC_RECAPTCHA_SITE_KEY`, `APP_CHECK_ENFORCE`, `CRON_SECRET`.
 
 ## Checks
 ```bash
 npm run typecheck   # tsc --noEmit
 npx eslint src
-npm test            # node --test (attendance / leave / performance rules)
+npm test            # node --test (attendance / leave / performance / RBAC rules)
 NEXT_DIST_DIR=.next-build npm run build   # production build next to a running dev server
 ```
+Firestore emulator tests are not included (they need Java + firebase-tools).
 
-## First admin
-Claims can't be set from the Firebase Console. Bootstrap the first admin with:
+## First Super Admin
+Claims can't be set from the Firebase Console. Bootstrap the first account with:
 
 ```bash
-node scripts/set-claims.mjs <email> admin <organizationId>
+node scripts/set-claims.mjs <email> super_admin <organizationId>
 ```
 
-After that, admins add everyone else from the dashboard's "Add employee" button.
+The user signs out and in again. Everyone else is added from Employee Management → "Add employee" (generated employee ID, invite email or initial password). Accounts created elsewhere appear after "Sync accounts".
 
-All routes require `Authorization: Bearer <Firebase ID token>`. Admin routes require `admin` or `hr`; manager-specific team scoping must be added before production if managers are enabled.
-
-## Production hardening checklist
-- Implement manager team-scope authorization and employee provisioning.
-- Configure Firestore rules and test them with the Firebase Emulator Suite.
-- Add App Check, rate limits/WAF, alerting and structured logs.
-- Add scheduled stale-session reconciliation (Cloud Scheduler + Cloud Functions or Cloud Tasks).
-- Add retention/deletion jobs and export permissions.
-- Add CSRF/origin policy if using cookie-based auth; this starter uses bearer tokens.
-- Review Indian privacy/employment obligations with counsel.
-- Run load tests and validate Firestore indexes/costs.
+## Deployment
+1. Create the Firebase project, enable Email/Password sign-in, create a service account and fill `.env.local` (or the host's secret store).
+2. `firebase deploy --only firestore:rules,firestore:indexes`
+3. Bootstrap the Super Admin (above).
+4. Deploy the Next.js app (`npm run build && npm start`, or Vercel / Cloud Run / Firebase App Hosting) with the same env vars.
+5. Optional: enable App Check, schedule the retention job, put a WAF/edge rate limit in front when running several instances.
+6. Review Indian privacy/employment obligations with counsel and publish the transparency notice (System Settings → Privacy & data).

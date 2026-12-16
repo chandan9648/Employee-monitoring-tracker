@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, Avatar, Card, Empty, ErrorBox, Modal, PageHeader, Pill, Segmented, StatCard, StatusBadge } from "@/components/ui/ui";
 import { PageSkeleton } from "@/components/ui/feedback";
-import { useAdmin } from "@/components/admin/AdminShell";
 import { ActivityPanel, SessionsTable } from "@/components/admin/ActivityPanel";
 import { DepartmentSelect, SearchInput, SortTh, TableWrap, Tabs, sortRows } from "@/components/admin/kit";
 import { useApi } from "@/lib/useApi";

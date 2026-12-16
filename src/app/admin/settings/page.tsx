@@ -4,7 +4,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, Card, Empty, ErrorBox, Modal, PageHeader, Pill } from "@/components/ui/ui";
 import { PageSkeleton, Skeleton, confirmDialog, toast } from "@/components/ui/feedback";
-import { useAdmin } from "@/components/admin/AdminShell";
 import { TableWrap, Tabs } from "@/components/admin/kit";
 import { api, useApi } from "@/lib/useApi";
 
