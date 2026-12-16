@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
@@ -26,10 +27,10 @@ export const STAFF_NAV: NavItem[] = [
   { href: "/me/support", label: "Help & Support", icon: "support_agent" }
 ];
 
-export function Brand() {
+export function Brand({ compact = false }: { compact?: boolean }) {
   return <Link href="/" className="flex items-center gap-2.5">
-    <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-white"><Icon name="monitor_heart" size={22} /></span>
-    <span className="leading-tight"><span className="block text-[15px] font-semibold">WorkPulse</span><span className="block text-[11px] text-subtle">Employee monitoring</span></span>
+    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-line"><Image src="/logo-mark.png" alt="" width={64} height={64} className="h-full w-full object-contain" priority /></span>
+    <span className={`min-w-0 leading-tight ${compact ? "hidden sm:block" : ""}`}><span className="block truncate text-[15px] font-semibold">Work Pulse Serve</span><span className="block text-[11px] text-subtle">Employee monitoring</span></span>
   </Link>;
 }
 
@@ -84,17 +85,17 @@ export function AppShell({ nav, topbarExtra, children, variant = "admin", badges
     </div>
   </nav>;
 
-  return <div className={`min-h-screen lg:pl-64 ${employee ? "employee-panel" : ""}`}>
+  return <div className={`min-h-screen overflow-x-clip lg:pl-64 ${employee ? "employee-panel" : ""}`}>
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-surface lg:block">{sidebar}</aside>
     {open && <div className="fixed inset-0 z-40 lg:hidden">
       <div className="absolute inset-0 bg-slate-950/50" onClick={() => setOpen(false)} />
-      <aside className="absolute inset-y-0 left-0 w-72 border-r border-line bg-surface">{sidebar}</aside>
+      <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-surface">{sidebar}</aside>
     </div>}
 
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur lg:px-8">
-      <button className="btn btn-ghost !p-2 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="menu" /></button>
-      <div className="lg:hidden"><Brand /></div>
-      <div className="ml-auto flex items-center gap-2">
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-surface/80 px-2 backdrop-blur sm:gap-3 sm:px-4 lg:px-8">
+      <button className="btn btn-ghost shrink-0 !p-2 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="menu" /></button>
+      <div className="min-w-0 lg:hidden"><Brand compact /></div>
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         {topbarExtra}
         <ThemeToggle />
         <div className="relative" ref={menuRef}>
@@ -103,7 +104,7 @@ export function AppShell({ nav, topbarExtra, children, variant = "admin", badges
             <span className="hidden text-left leading-tight sm:block"><span className="block max-w-40 truncate text-sm font-medium">{user.displayName || user.email}</span><span className="block text-[11px] capitalize text-subtle">{claims.role}</span></span>
             <Icon name="expand_more" size={18} className="text-subtle" />
           </button>
-          {menu && <div role="menu" className="card absolute right-0 mt-2 w-60 overflow-hidden p-1">
+          {menu && <div role="menu" className="card absolute right-0 mt-2 w-60 max-w-[calc(100vw-1rem)] overflow-hidden p-1">
             <div className="border-b border-line px-3 py-2.5"><p className="truncate text-sm font-medium">{user.email}</p><div className="mt-1"><Pill tone={roleTone(claims.role)}>{claims.role}</Pill></div></div>
             <Link href={nav.find(n => n.href.endsWith("/profile"))?.href || "/"} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-surface-2" onClick={() => setMenu(false)}><Icon name="account_circle" size={18} />My profile</Link>
             <button onClick={() => void logout()} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-rose-600 hover:bg-surface-2 dark:text-rose-400"><Icon name="logout" size={18} />Sign out</button>
@@ -111,7 +112,7 @@ export function AppShell({ nav, topbarExtra, children, variant = "admin", badges
         </div>
       </div>
     </header>
-    <main className="mx-auto max-w-7xl space-y-6 p-4 lg:p-8">{children}</main>
+    <main className="mx-auto min-w-0 max-w-7xl space-y-6 p-3 sm:p-4 lg:p-8">{children}</main>
     <ConfirmHost />
     {signingOut && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/50 backdrop-blur-sm" role="status" aria-live="polite">
       <div className="card flex items-center gap-3 px-5 py-4"><Icon name="progress_activity" size={22} className="animate-spin text-brand-fg" />Signing out…</div>

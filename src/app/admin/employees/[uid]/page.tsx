@@ -108,8 +108,8 @@ export default function EmployeeDetail({ params }: { params: Promise<{ uid: stri
         {e.leaveQuota && <p className="mt-4 text-xs text-subtle">Custom quota for this employee (company policy doesn’t apply).</p>}
       </Card>
       <Card title="Recent requests" icon="history" className="xl:col-span-2" bodyClass="p-0" actions={<Link href={`/admin/leaves?employeeId=${encodeURIComponent(e.employeeId)}`} className="text-xs font-medium text-brand-fg hover:underline">All leave →</Link>}>
-        {!leave.recent.length ? <Empty icon="beach_access" title="No leave requests" /> : <table className="table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th></tr></thead>
-          <tbody>{leave.recent.map(l => <tr key={l.id}><td className="capitalize">{l.type}</td><td className="whitespace-nowrap">{l.from}{l.to !== l.from ? ` → ${l.to}` : ""}</td><td>{l.days}</td><td className="max-w-64 truncate text-muted" title={l.reason}>{l.reason}</td><td><StatusBadge status={l.status} /></td></tr>)}</tbody></table>}
+        {!leave.recent.length ? <Empty icon="beach_access" title="No leave requests" /> : <div className="overflow-x-auto"><table className="table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th></tr></thead>
+          <tbody>{leave.recent.map(l => <tr key={l.id}><td className="capitalize">{l.type}</td><td className="whitespace-nowrap">{l.from}{l.to !== l.from ? ` → ${l.to}` : ""}</td><td>{l.days}</td><td className="max-w-64 truncate text-muted" title={l.reason}>{l.reason}</td><td><StatusBadge status={l.status} /></td></tr>)}</tbody></table></div>}
       </Card>
     </div>}
 

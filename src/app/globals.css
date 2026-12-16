@@ -50,6 +50,13 @@
 
 * { box-sizing: border-box; }
 html, body { background: var(--bg); color: var(--fg); }
+/* Never let the page scroll sideways on phones (that drags the sticky top bar away); wide tables scroll inside their own box. `clip` keeps position: sticky working. */
+html, body { overflow-x: clip; max-width: 100%; }
+@supports not (overflow: clip) { body { overflow-x: hidden; } }
+img, svg, video, canvas { max-width: 100%; }
+/* Long names, emails and IDs wrap instead of widening the page. */
+.card { min-width: 0; overflow-wrap: anywhere; }
+.table { overflow-wrap: normal; }
 body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antialiased; transition: background-color .2s, color .2s; }
 button, input, select, textarea { font: inherit; color: inherit; }
 

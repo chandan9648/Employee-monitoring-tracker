@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
@@ -51,8 +52,8 @@ export const ADMIN_SECTIONS: { title: string; items: NavItem[] }[] = [
 
 function Brand({ compact }: { compact?: boolean }) {
   return <Link href="/admin" className="flex items-center gap-2.5">
-    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand to-blue-700 text-white shadow-sm"><Icon name="monitor_heart" size={22} /></span>
-    {!compact && <span className="leading-tight"><span className="block text-[15px] font-semibold">WorkPulse</span><span className="block text-[11px] font-medium uppercase tracking-wider text-accent">Admin console</span></span>}
+    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-line"><Image src="/logo-mark.png" alt="" width={64} height={64} className="h-full w-full object-contain" priority /></span>
+    {!compact && <span className="leading-tight"><span className="block text-[15px] font-semibold">Work Pulse Serve</span><span className="block text-[11px] font-medium uppercase tracking-wider text-accent">Admin console</span></span>}
   </Link>;
 }
 
@@ -141,18 +142,18 @@ function Frame({ children, role }: { children: React.ReactNode; role: string }) 
     </div>)}
   </nav>;
 
-  return <div className={`admin-panel min-h-screen transition-[padding] ${collapsed ? "lg:pl-[72px]" : "lg:pl-64"}`}>
+  return <div className={`admin-panel min-h-screen overflow-x-clip transition-[padding] ${collapsed ? "lg:pl-[72px]" : "lg:pl-64"}`}>
     <aside className={`fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-surface transition-[width] lg:block ${collapsed ? "w-[72px]" : "w-64"}`}>{nav(collapsed)}</aside>
     {mobile && <div className="fixed inset-0 z-40 lg:hidden">
       <div className="absolute inset-0 bg-slate-950/50" onClick={() => setMobile(false)} />
-      <aside className="absolute inset-y-0 left-0 w-72 border-r border-line bg-surface">{nav(false)}</aside>
+      <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-surface">{nav(false)}</aside>
     </div>}
 
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-surface/85 px-3 backdrop-blur lg:px-6">
-      <button className="btn btn-ghost !p-2 lg:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Icon name="menu" /></button>
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-1.5 border-b border-line bg-surface/85 px-2 backdrop-blur sm:gap-2 sm:px-3 lg:px-6">
+      <button className="btn btn-ghost shrink-0 !p-2 lg:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Icon name="menu" /></button>
       <button className="btn btn-ghost hidden !p-2 lg:inline-flex" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}><Icon name={collapsed ? "left_panel_open" : "left_panel_close"} /></button>
       <GlobalSearch sections={sections} />
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
         {can("notifications.view") && <Link href="/admin/notifications" className="btn btn-ghost relative !p-2" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
           <Icon name="notifications" size={22} filled={unread > 0} />
           {unread > 0 && <span className="absolute right-1 top-1 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-white">{unread > 9 ? "9+" : unread}</span>}
@@ -164,7 +165,7 @@ function Frame({ children, role }: { children: React.ReactNode; role: string }) 
             <span className="hidden text-left leading-tight sm:block"><span className="block max-w-40 truncate text-sm font-medium">{user.displayName || user.email}</span><span className="block text-[11px] capitalize text-subtle">{role.replace("_", " ")}</span></span>
             <Icon name="expand_more" size={18} className="text-subtle" />
           </button>
-          {menu && <div role="menu" className="card absolute right-0 mt-2 w-60 overflow-hidden p-1">
+          {menu && <div role="menu" className="card absolute right-0 mt-2 w-60 max-w-[calc(100vw-1rem)] overflow-hidden p-1">
             <div className="border-b border-line px-3 py-2.5"><p className="truncate text-sm font-medium">{user.email}</p><div className="mt-1"><Pill tone={roleTone(role)}>{role.replace("_", " ")}</Pill></div></div>
             <Link href="/admin/profile" className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-surface-2" onClick={() => setMenu(false)}><Icon name="account_circle" size={18} />My profile</Link>
             <button onClick={() => void logout()} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-rose-600 hover:bg-surface-2 dark:text-rose-400"><Icon name="logout" size={18} />Sign out</button>
@@ -172,7 +173,7 @@ function Frame({ children, role }: { children: React.ReactNode; role: string }) 
         </div>
       </div>
     </header>
-    <main className="mx-auto max-w-[1500px] space-y-6 p-4 lg:p-8">{children}</main>
+    <main className="mx-auto min-w-0 max-w-[1500px] space-y-6 p-3 sm:p-4 lg:p-8">{children}</main>
     {signingOut && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/50 backdrop-blur-sm" role="status"><div className="card flex items-center gap-3 px-5 py-4"><Icon name="progress_activity" size={22} className="animate-spin text-brand-fg" />Signing out…</div></div>}
   </div>;
 }
@@ -201,7 +202,7 @@ function GlobalSearch({ sections }: { sections: { items: NavItem[] }[] }) {
     return [...pages.slice(0, 5), ...emps];
   }, [term, sections, people, can]);
   const go = (href: string) => { setOpen(false); setQ(""); router.push(href); };
-  return <div ref={wrapRef} className="relative w-full max-w-md">
+  return <div ref={wrapRef} className="relative min-w-0 flex-1 sm:max-w-md">
     <Icon name="search" size={20} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
     <input ref={inputRef} value={q} onChange={e => { setQ(e.target.value); setOpen(true); setSel(0); }} onFocus={() => { setOpen(true); loadPeople(); }}
       onKeyDown={e => {
@@ -210,8 +211,8 @@ function GlobalSearch({ sections }: { sections: { items: NavItem[] }[] }) {
         else if (e.key === "Enter" && results[sel]) go(results[sel].href);
         else if (e.key === "Escape") { setOpen(false); inputRef.current?.blur(); }
       }}
-      placeholder="Search employees, pages…" aria-label="Search" role="combobox" aria-expanded={open && !!term} aria-controls="global-search-results"
-      className="input !bg-surface-2 !py-2 !pl-10 !pr-14" />
+      placeholder="Search…" aria-label="Search" role="combobox" aria-expanded={open && !!term} aria-controls="global-search-results"
+      className="input !bg-surface-2 !py-2 !pl-10 sm:!pr-14" />
     <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-line px-1.5 text-[10px] text-subtle sm:block">Ctrl K</kbd>
     {open && term && <div id="global-search-results" role="listbox" className="card absolute left-0 right-0 top-full z-40 mt-2 max-h-96 overflow-auto p-1">
       {!results.length ? <p className="px-3 py-3 text-sm text-muted">{people === null && can("employees.view") ? "Loading…" : "No matches"}</p>

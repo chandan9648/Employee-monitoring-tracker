@@ -94,7 +94,7 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
 }
 
 export function SearchInput({ value, onChange, placeholder = "Search…" }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
-  return <div className="relative min-w-52 flex-1 sm:max-w-xs">
+  return <div className="relative w-full min-w-0 sm:w-auto sm:min-w-52 sm:max-w-xs sm:flex-1">
     <Icon name="search" size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
     <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="input !py-2 !pl-9" />
     {value && <button onClick={() => onChange("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-fg" aria-label="Clear search"><Icon name="close" size={16} /></button>}

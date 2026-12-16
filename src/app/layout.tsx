@@ -6,7 +6,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: "WorkPulse | Employee Monitoring",
+  title: "Work Pulse Serve | Employee Monitoring",
   description: "CRM employee activity and attendance monitoring"
 };
 

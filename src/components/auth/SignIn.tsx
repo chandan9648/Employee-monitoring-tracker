@@ -1,6 +1,7 @@
 "use client";
 import { FormEvent, useState } from "react";
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
+import Image from "next/image";
 import { auth, firebaseConfigured } from "@/lib/firebase/client";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, ThemeToggle } from "@/components/ui/ui";
@@ -38,7 +39,7 @@ export function SignIn() {
 
   return <div className="grid min-h-screen lg:grid-cols-2">
     <section className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-700 p-12 text-white lg:flex">
-      <div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-white/15"><Icon name="monitor_heart" size={24} /></span><span className="text-lg font-semibold">WorkPulse</span></div>
+      <div><span className="inline-flex rounded-2xl bg-white px-4 py-3 shadow-lg"><Image src="/logo.png" alt="Work Pulse Serve" width={190} height={139} priority /></span></div>
       <div className="max-w-md">
         <h1 className="text-4xl font-semibold leading-tight tracking-tight">Know how work is going — without watching over anyone’s shoulder.</h1>
         <ul className="mt-10 space-y-5">{FEATURES.map(([icon, t, d]) => <li key={t} className="flex gap-3">
@@ -52,7 +53,7 @@ export function SignIn() {
     <section className="relative flex items-center justify-center p-6">
       <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <div className="w-full max-w-sm">
-        <div className="mb-8 flex items-center gap-2.5 lg:hidden"><span className="grid h-10 w-10 place-items-center rounded-xl bg-brand text-white"><Icon name="monitor_heart" size={24} /></span><span className="text-lg font-semibold">WorkPulse</span></div>
+        <div className="mb-8 lg:hidden"><span className="inline-flex rounded-2xl bg-white px-3 py-2 shadow-sm ring-1 ring-line"><Image src="/logo.png" alt="Work Pulse Serve" width={150} height={110} priority /></span></div>
         <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
         <p className="mt-1 text-sm text-muted">Sign in with the work email your admin gave you.</p>
         {!firebaseConfigured ? <div className="mt-6"><Alert>Configure the Firebase client values in .env.local, then restart the dev server.</Alert></div> :
