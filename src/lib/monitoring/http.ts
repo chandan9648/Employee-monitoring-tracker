@@ -12,6 +12,8 @@ export function errorResponse(error: unknown) {
   // Thrown as new Error("BAD_REQUEST: <reason>") by handlers for validation problems found after Zod.
   if (message.startsWith("BAD_REQUEST: ")) return NextResponse.json({ error: message.slice(13) }, { status: 400 });
   if (message.startsWith("CONFLICT: ")) return NextResponse.json({ error: message.slice(10) }, { status: 409 });
+  // Office GPS verification is switched on and the employee has no fresh verified location.
+  if (message.startsWith("LOCATION_REQUIRED: ")) return NextResponse.json({ error: message.slice(19), code: "LOCATION_REQUIRED" }, { status: 428 });
   if (error instanceof RateLimitError || message === "RATE_LIMITED") {
     const retry = error instanceof RateLimitError ? error.retryAfter : 60;
     return NextResponse.json({ error: `Too many requests. Try again in ${retry} s.` }, { status: 429, headers: { "Retry-After": String(retry) } });

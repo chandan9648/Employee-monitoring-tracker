@@ -13,7 +13,7 @@ type Policy = {
   idleReminderMinutes: number; idleThresholdSeconds: number; activityIntervalSeconds: 5 | 10; sessionTimeoutMinutes: number; excessiveIdleMinutes: number;
   performanceWeights: { attendance: number; focus: number; hours: number; tasks: number }; hrContact: { name: string; email: string; phone: string } | null;
 };
-type Company = { company: { name: string; legalName: string; email: string; phone: string; website: string; address: string }; locations: { id: string; name: string; address: string }[]; notificationPrefs: Record<string, boolean>; retentionDays: number; transparencyPolicy: string };
+type Company = { company: { name: string; legalName: string; email: string; phone: string; website: string; address: string }; locations: { id: string; name: string; address: string }[]; notificationPrefs: Record<string, boolean>; retentionDays: number; transparencyPolicy: string; geofence: Geofence };
 type Resp = { policy: Policy; company: Company; alerts: Record<string, string>; canEdit: boolean };
 type TabId = "company" | "hours" | "attendance" | "breaks" | "leave" | "monitoring" | "notifications" | "locations" | "privacy";
 const TAB_IDS: TabId[] = ["company", "hours", "attendance", "breaks", "leave", "monitoring", "notifications", "locations", "privacy"];
@@ -33,7 +33,7 @@ export default function SystemSettings() {
     <Tabs value={tab} onChange={setTab} tabs={[
       { id: "company", label: "Company", icon: "apartment" }, { id: "hours", label: "Hours & shifts", icon: "schedule" }, { id: "attendance", label: "Attendance rules", icon: "event_available" },
       { id: "breaks", label: "Breaks", icon: "coffee" }, { id: "leave", label: "Leave & holidays", icon: "beach_access" }, { id: "monitoring", label: "Monitoring", icon: "monitoring" },
-      { id: "notifications", label: "Notifications", icon: "notifications" }, { id: "locations", label: "Locations", icon: "location_on" }, { id: "privacy", label: "Privacy & data", icon: "privacy_tip" }
+      { id: "notifications", label: "Notifications", icon: "notifications" }, { id: "locations", label: "Locations & GPS", icon: "location_on" }, { id: "privacy", label: "Privacy & data", icon: "privacy_tip" }
     ]} />
     {tab === "company" && <CompanyTab {...props} />}
     {tab === "hours" && <HoursTab {...props} />}
@@ -42,7 +42,7 @@ export default function SystemSettings() {
     {tab === "leave" && <LeaveTab {...props} />}
     {tab === "monitoring" && <MonitoringTab {...props} />}
     {tab === "notifications" && <NotificationsTab {...props} />}
-    {tab === "locations" && <LocationsTab {...props} />}
+    {tab === "locations" && <div className="space-y-6"><GeofenceCard {...props} /><LocationsTab {...props} /></div>}
     {tab === "privacy" && <PrivacyTab {...props} />}
   </div>;
 }
@@ -249,6 +249,62 @@ function NotificationsTab({ data, onSaved }: TabProps) {
     <div className="grid gap-2 sm:grid-cols-2">{Object.entries(data.alerts).map(([k, label]) => <label key={k} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm">
       <span>{label}</span><input type="checkbox" className="h-4 w-4" checked={f.v[k] !== false} disabled={dis} onChange={e => f.setV({ ...f.v, [k]: e.target.checked })} /></label>)}</div>
     <SaveBar busy={f.busy} disabled={dis} />
+  </form></Card>;
+}
+
+type Geofence = { enabled: boolean; latitude: number | null; longitude: number | null; radiusMeters: number; maxAccuracyMeters: number };
+/** Office GPS geofence: employees must verify they are within the radius before a work session starts. */
+function GeofenceCard({ data, onSaved }: TabProps) {
+  const g0 = data.company.geofence;
+  const [lat, setLat] = useState(g0.latitude === null ? "" : String(g0.latitude));
+  const [lng, setLng] = useState(g0.longitude === null ? "" : String(g0.longitude));
+  const [radius, setRadius] = useState(g0.radiusMeters);
+  const [accuracy, setAccuracy] = useState(g0.maxAccuracyMeters);
+  const [enabled, setEnabled] = useState(g0.enabled);
+  const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const dis = !data.canEdit;
+  const la = lat.trim() === "" ? null : Number(lat), lo = lng.trim() === "" ? null : Number(lng);
+  const validLat = la !== null && Number.isFinite(la) && la >= -90 && la <= 90, validLng = lo !== null && Number.isFinite(lo) && lo >= -180 && lo <= 180;
+  const coordsOk = validLat && validLng;
+
+  function useHere() {
+    if (!("geolocation" in navigator)) return toast.error("This browser can’t share location");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(p => {
+      setLat(p.coords.latitude.toFixed(6)); setLng(p.coords.longitude.toFixed(6)); setLocating(false);
+      toast.success("Position filled in", "Accuracy ±" + Math.round(p.coords.accuracy) + " m. Check it on the map before saving.");
+    }, e => { setLocating(false); toast.error("Couldn’t read your location", e.code === e.PERMISSION_DENIED ? "Location permission was blocked." : "Try again or enter the coordinates."); },
+    { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 });
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if ((lat || lng || enabled) && !coordsOk) return void toast.error("Enter a valid latitude (−90 to 90) and longitude (−180 to 180)");
+    setBusy(true);
+    const geofence: Geofence = { enabled, latitude: coordsOk ? la : null, longitude: coordsOk ? lo : null, radiusMeters: radius, maxAccuracyMeters: accuracy };
+    if (await save({ company: { geofence } }, enabled ? "GPS verification is on" : "GPS verification is off")) onSaved();
+    setBusy(false);
+  }
+  // OpenStreetMap embed (no API key), framed around the radius.
+  const d = coordsOk ? Math.max(radius * 3, 300) / 111_320 : 0;
+  const map = coordsOk ? "https://www.openstreetmap.org/export/embed.html?bbox=" + [lo! - d / Math.cos((la! * Math.PI) / 180), la! - d, lo! + d / Math.cos((la! * Math.PI) / 180), la! + d].map(v => v.toFixed(6)).join("%2C") + "&layer=mapnik&marker=" + la + "%2C" + lo : "";
+  return <Card title="Office GPS verification" icon="share_location"><form onSubmit={submit} className="space-y-4">
+    <p className="text-sm text-muted">When on, employees confirm they are within the office radius (one browser GPS reading, checked on the server) before their work session and attendance start. Browser GPS is approximate and can’t rule out spoofing.</p>
+    <label className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm"><span><span className="font-medium">Require GPS verification at login</span><span className="block text-xs text-subtle">Off = the existing login behaviour, no location asked.</span></span>
+      <input type="checkbox" className="h-5 w-5" checked={enabled} disabled={dis} onChange={e => setEnabled(e.target.checked)} /></label>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div><label className="label" htmlFor="g-lat">Office latitude</label><input id="g-lat" className="input" inputMode="decimal" placeholder="28.613900" value={lat} disabled={dis} onChange={e => setLat(e.target.value)} aria-invalid={lat !== "" && !validLat} /></div>
+      <div><label className="label" htmlFor="g-lng">Office longitude</label><input id="g-lng" className="input" inputMode="decimal" placeholder="77.209000" value={lng} disabled={dis} onChange={e => setLng(e.target.value)} aria-invalid={lng !== "" && !validLng} /></div>
+      <Num id="g-radius" label="Allowed radius (metres)" value={radius} min={10} max={50000} onChange={setRadius} disabled={dis} hint="Default 100 m." />
+      <Num id="g-acc" label="Max GPS accuracy (metres)" value={accuracy} min={5} max={5000} onChange={setAccuracy} disabled={dis} hint="Less precise readings are rejected; the employee retries. Default 50 m." />
+    </div>
+    {!dis && <button type="button" className="btn btn-outline btn-sm" onClick={useHere} disabled={locating}><Icon name={locating ? "progress_activity" : "my_location"} size={16} className={locating ? "animate-spin" : ""} />{locating ? "Reading location…" : "Use my current location"}</button>}
+    {coordsOk ? <div className="overflow-hidden rounded-xl border border-line">
+      <iframe title="Office location map" src={map} className="h-64 w-full" loading="lazy" referrerPolicy="no-referrer" />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted"><span>{la!.toFixed(6)}, {lo!.toFixed(6)} · radius {radius} m</span>
+        <a className="font-medium text-brand-fg hover:underline" href={"https://www.google.com/maps?q=" + la + "," + lo} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></div>
+    </div> : <Alert tone="blue">Enter the office coordinates (or use your current location while at the office) to see it on the map.</Alert>}
+    <SaveBar busy={busy} disabled={dis} />
   </form></Card>;
 }
 

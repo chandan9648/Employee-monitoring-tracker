@@ -6,6 +6,7 @@ import { requireUser, type UserContext } from "@/lib/monitoring/auth";
 import { LIMITS, rateLimit, rateLimitUser } from "@/lib/monitoring/rate-limit";
 import { listOrgMembers, toMs } from "@/lib/monitoring/members";
 import { type Permission, isAdminAreaRole, resolvePermissions } from "@/lib/admin/permissions";
+import { DEFAULT_GEOFENCE, type Geofence, toGeofence } from "@/lib/geo";
 
 // ---------- company settings ----------
 export type NotificationPrefs = Record<AdminAlert, boolean>;
@@ -25,6 +26,8 @@ export type Company = {
   rolePermissions: Partial<Record<string, Permission[]>>;
   employeeSeq: number;
   directorySyncedAt: number | null;
+  /** Office GPS geofence checked before an employee can start a work session. */
+  geofence: Geofence;
 };
 const DEFAULT_COMPANY: Company = {
   company: { name: "", legalName: "", email: "", phone: "", website: "", address: "" },
@@ -34,7 +37,8 @@ const DEFAULT_COMPANY: Company = {
   transparencyPolicy: "",
   rolePermissions: {},
   employeeSeq: 0,
-  directorySyncedAt: null
+  directorySyncedAt: null,
+  geofence: DEFAULT_GEOFENCE
 };
 export const companyRef = (org: string) => db.collection("company_settings").doc(org);
 const companyCache = new Map<string, { at: number; value: Company }>();
@@ -50,7 +54,8 @@ export async function getCompany(org: string): Promise<Company> {
     transparencyPolicy: typeof raw.transparencyPolicy === "string" ? raw.transparencyPolicy : "",
     rolePermissions: raw.rolePermissions || {},
     employeeSeq: typeof raw.employeeSeq === "number" ? raw.employeeSeq : 0,
-    directorySyncedAt: toMs(raw.directorySyncedAt)
+    directorySyncedAt: toMs(raw.directorySyncedAt),
+    geofence: toGeofence(raw.geofence)
   };
   companyCache.set(org, { at: Date.now(), value });
   return value;

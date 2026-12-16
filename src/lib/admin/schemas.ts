@@ -121,7 +121,14 @@ export const settingsPatchSchema = z.object({
     locations: z.array(z.object({ id: text(40).min(1), name: text(80).min(1), address: text(300) })).max(100).optional(),
     notificationPrefs: z.record(z.string(), z.boolean()).optional(),
     retentionDays: z.number().int().min(30).max(3650).optional(),
-    transparencyPolicy: text(5000).optional()
+    transparencyPolicy: text(5000).optional(),
+    geofence: z.object({
+      enabled: z.boolean(),
+      latitude: z.number().min(-90).max(90).nullable(),
+      longitude: z.number().min(-180).max(180).nullable(),
+      radiusMeters: z.number().min(10).max(50_000),
+      maxAccuracyMeters: z.number().min(5).max(5_000)
+    }).refine(g => !g.enabled || (g.latitude !== null && g.longitude !== null), "Set the office latitude and longitude before turning GPS verification on").optional()
   }).optional()
 }).refine(v => v.policy || v.company, "Nothing to update");
 

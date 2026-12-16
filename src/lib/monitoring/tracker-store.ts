@@ -10,7 +10,8 @@ export type TrackerPolicy = {
 };
 export type TrackerState = {
   sessionId: string;
-  status: "starting" | "active" | "idle" | "on_break" | "error" | "stopped";
+  /** "location": office GPS verification is required before a session can start. */
+  status: "starting" | "active" | "idle" | "on_break" | "error" | "stopped" | "location";
   loginAt: number | null;
   breakStartedAt: number | null;
   breakType: BreakType | null;
@@ -24,6 +25,11 @@ let state: TrackerState = { sessionId: "", status: "stopped", loginAt: null, bre
 const listeners = new Set<() => void>();
 
 export const getTracker = () => state;
+
+/** The tracker registers how to (re)start a session, so the location check can retry it once verified. */
+let restart: (() => void) | null = null;
+export const registerRestart = (fn: (() => void) | null) => { restart = fn; };
+export const restartTracker = () => restart?.();
 export function setTracker(patch: Partial<TrackerState>) {
   state = { ...state, ...patch };
   listeners.forEach(l => l());

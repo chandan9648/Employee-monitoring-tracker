@@ -103,6 +103,17 @@ Per-organization overrides live in `company_settings/{org}.rolePermissions` and 
 - Exports need `reports.export`, are rate-limited and audit-logged with their filters. CSV cells are protected against formula injection.
 - The tracker never records typed text, passwords, form contents or screenshots — only counts and active/idle time.
 
+## Office GPS verification (optional)
+System Settings → Locations & GPS: office latitude/longitude (or "Use my current location"), allowed radius (default 100 m), maximum GPS accuracy (default 50 m), on/off switch and a map preview. Stored in `company_settings/{org}.geofence`.
+
+When it is on, starting a new work session (`POST /api/monitoring/session/start`, which also records check-in) requires a fresh server-side verification:
+1. The employee panel shows the verification screen and reads one position with `navigator.geolocation.getCurrentPosition()` (no background tracking).
+2. `POST /api/employee/location` (`{ latitude, longitude, accuracy }`, Zod-validated) computes the Haversine distance on the server and returns `verified`, `outside_radius` or `low_accuracy`. Distance and status are never taken from the client.
+3. The result is logged in `location_verifications` (employee, time, accuracy, distance, status — not the raw coordinates) and kept on `employees/{uid}.locationCheck`.
+4. Session start accepts only a `verified` result younger than 10 minutes and consumes it (single use) inside its transaction; otherwise it answers `428 LOCATION_REQUIRED` and the screen asks again.
+
+Resuming an already open session (page reload) doesn't ask again; a new session (next login, after an idle timeout) does. When the switch is off, login works exactly as before. Browser GPS is approximate and can be spoofed on a compromised device; treat it as a deterrent, not proof. Geolocation only works over HTTPS (or localhost).
+
 ## Data retention
 Detailed activity samples (`activity_batches`) older than the retention period (System Settings → Privacy & data, default 180 days) are removed by `POST /api/admin/settings/retention`. Run it from the UI, or schedule it daily (e.g. Cloud Scheduler) with header `x-cron-secret: <CRON_SECRET>`.
 

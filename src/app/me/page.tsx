@@ -27,7 +27,7 @@ export default function EmployeeDashboard() {
 
   if (!d.data) return d.error ? <ErrorBox {...d.error} /> : <PageSkeleton cards={8} />;
   const { profile: p, today, attendance, tasks, leave, notifications, shift } = d.data;
-  const live = tracker.status === "starting" || tracker.status === "stopped" ? "offline" : tracker.status === "error" ? "disconnected" : tracker.status;
+  const live = tracker.status === "starting" || tracker.status === "stopped" || tracker.status === "location" ? "offline" : tracker.status === "error" ? "disconnected" : tracker.status;
   const leaveLeft = leave.reduce((a, l) => a + l.available, 0);
   const worked = today.workedSeconds;
   const h = (hours.data?.hours || []).filter(x => x.hour >= 7 && x.hour <= 21);

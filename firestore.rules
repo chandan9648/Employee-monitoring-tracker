@@ -6,6 +6,11 @@ service cloud.firestore {
     // derive organizationId / employeeId from custom claims (never from the request body),
     // and use the Admin SDK (which bypasses these rules). That keeps one place for
     // authorization, org isolation and audit logging, and nothing here can leak data.
+    // Office GPS verification results (employee, time, accuracy, distance, outcome) are written only by the
+    // server after it computes the distance itself. No client may read or change them.
+    match /location_verifications/{id} {
+      allow read, write: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     const policy = await getSettings(user.organizationId);
     return NextResponse.json({
       policy, alerts: ADMIN_ALERTS, canEdit: perms.includes("settings.manage"),
-      company: { company: company.company, locations: company.locations, notificationPrefs: company.notificationPrefs, retentionDays: company.retentionDays, transparencyPolicy: company.transparencyPolicy }
+      company: { company: company.company, locations: company.locations, notificationPrefs: company.notificationPrefs, retentionDays: company.retentionDays, transparencyPolicy: company.transparencyPolicy, geofence: company.geofence }
     });
   } catch (e) { return errorResponse(e); }
 }

@@ -9,7 +9,8 @@ import { orgDateParts } from "@/lib/monitoring/summary";
 import { toMs } from "@/lib/monitoring/members";
 import { lateMinutes, minToHHMM } from "@/lib/employee/policy";
 import { getEmployeeSettings, notify } from "@/lib/employee/server";
-import { notifyAdmins } from "@/lib/admin/server";
+import { getCompany, notifyAdmins } from "@/lib/admin/server";
+import { VERIFICATION_TTL_MINUTES, geofenceActive } from "@/lib/geo";
 import { isAdminAreaRole } from "@/lib/admin/permissions";
 
 // Starts a monitoring session and records attendance automatically (first sign-in of the day = check-in).
@@ -18,7 +19,9 @@ export async function POST(request: NextRequest) {
     const user = await requireUser(request);
     const parsed = startSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    const settings = await getEmployeeSettings(user);
+    const [settings, company] = await Promise.all([getEmployeeSettings(user), getCompany(user.organizationId)]);
+    // Office GPS verification (when an admin has switched it on) gates every new work session for staff.
+    const gpsRequired = !isAdminAreaRole(user.role) && geofenceActive(company.geofence);
     const ref = sessionRef(db.collection("employee_sessions").doc().id);
     const empRef = db.collection("employees").doc(user.uid);
     const now = new Date();
@@ -31,6 +34,16 @@ export async function POST(request: NextRequest) {
       const prevId = emp.data()?.currentSessionId as string | undefined;
       const prev = prevId ? await tx.get(sessionRef(prevId)) : null;
       const att = await tx.get(attRef);
+
+      // A fresh, unused "verified" result from POST /api/employee/location is required. It was computed on the
+      // server from the reported position, so the client can't claim it, and it is consumed here so it can't be reused.
+      const lc = emp.data()?.locationCheck;
+      if (gpsRequired) {
+        const at = toMs(lc?.at);
+        if (!lc || lc.status !== "verified" || lc.usedAt || !at || Date.now() - at > VERIFICATION_TTL_MINUTES * 60_000) {
+          throw new Error("LOCATION_REQUIRED: Verify that you are at the office to start work.");
+        }
+      }
 
       // Close the previous session if it was left open (browser closed, crash): its last heartbeat is the best known end.
       let disconnectedAt: number | null = null;
@@ -46,9 +59,10 @@ export async function POST(request: NextRequest) {
         status: "active", loginAt: FieldValue.serverTimestamp(),
         lastHeartbeatAt: FieldValue.serverTimestamp(), logoutAt: null,
         device: parsed.data.device, totalActiveSeconds: 0, totalIdleSeconds: 0, totalBreakSeconds: 0,
+        ...(gpsRequired ? { locationVerification: { id: lc.id, distanceMeters: lc.distanceMeters, accuracyMeters: lc.accuracyMeters } } : {}),
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
       });
-      tx.set(empRef, { currentSessionId: ref.id, organizationId: user.organizationId, employeeId: user.employeeId }, { merge: true });
+      tx.set(empRef, { currentSessionId: ref.id, organizationId: user.organizationId, employeeId: user.employeeId, ...(gpsRequired ? { locationCheck: { usedAt: FieldValue.serverTimestamp(), sessionId: ref.id } } : {}) }, { merge: true });
 
       const firstToday = !att.exists || !att.data()?.checkInAt;
       const late = firstToday ? lateMinutes(today.minuteOfDay, settings) : 0;

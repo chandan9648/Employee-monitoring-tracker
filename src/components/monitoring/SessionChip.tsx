@@ -15,7 +15,7 @@ export function useNow(ms = 1000) {
 export function SessionChip() {
   const t = useTracker();
   const now = useNow();
-  if (t.status === "starting" || t.status === "stopped") return null;
+  if (t.status === "starting" || t.status === "stopped" || t.status === "location") return null;
   if (t.status === "error") return <span className="hidden sm:inline"><StatusBadge status="disconnected" /></span>;
   return <div className="hidden items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 sm:flex">
     <StatusBadge status={t.status} />

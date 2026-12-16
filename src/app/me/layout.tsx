@@ -3,6 +3,7 @@ import { AuthGate } from "@/components/auth/AuthGate";
 import { AppShell, STAFF_NAV } from "@/components/layout/AppShell";
 import { ActivityTracker } from "@/components/monitoring/ActivityTracker";
 import { SessionChip } from "@/components/monitoring/SessionChip";
+import { LocationGate } from "@/components/monitoring/LocationGate";
 import { Toaster } from "@/components/ui/feedback";
 import { EmployeeProvider, NotificationBell, useEmployee } from "@/components/employee/EmployeeContext";
 
@@ -11,6 +12,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
   return <AuthGate area="staff">
     <EmployeeProvider>
       <ActivityTracker />
+      <LocationGate />
       <Shell>{children}</Shell>
       <Toaster />
     </EmployeeProvider>

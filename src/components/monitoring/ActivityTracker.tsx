@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
-import { monitoringFetch } from "@/lib/monitoring/client";
-import { type BreakType, endSession, getTracker, setTracker } from "@/lib/monitoring/tracker-store";
+import { ApiError, monitoringFetch } from "@/lib/monitoring/client";
+import { type BreakType, endSession, getTracker, registerRestart, setTracker } from "@/lib/monitoring/tracker-store";
 import { toast } from "@/components/ui/feedback";
 
 type Counters = { leftClicks: number; rightClicks: number; doubleClicks: number; keyboardInteractions: number; scrollEvents: number };
@@ -98,7 +98,9 @@ export function ActivityTracker() {
         intervalStart = Date.now(); counters = empty();
         scheduleBatches(policy?.activityIntervalSeconds === 5 ? 5_000 : BATCH_MS);
       } catch (e) {
-        setTracker({ status: "error", error: e instanceof Error ? e.message : "Monitoring could not start." });
+        // Office GPS verification is on: the location screen takes over and calls begin() again once verified.
+        if (e instanceof ApiError && e.code === "LOCATION_REQUIRED") setTracker({ status: "location", error: e.message });
+        else setTracker({ status: "error", error: e instanceof Error ? e.message : "Monitoring could not start." });
       }
     }
 
@@ -140,12 +142,14 @@ export function ActivityTracker() {
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousemove", onMove, { passive: true });
     document.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    registerRestart(() => { if (!stopped) void begin(); });
     void begin();
     scheduleBatches(BATCH_MS);
     timers.push(setInterval(heartbeat, HEARTBEAT_MS), setInterval(checkReminders, 15_000));
 
     return () => {
       stopped = true;
+      registerRestart(null);
       timers.forEach(clearInterval);
       if (batchTimer) clearInterval(batchTimer);
       document.removeEventListener("mousedown", onMouse);

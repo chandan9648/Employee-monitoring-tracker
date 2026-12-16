@@ -69,6 +69,6 @@ export function BreakControl({ onChange, compact = false }: { onChange?: () => v
         {t.policy && <span className="text-[11px] font-normal text-subtle">{t.policy.breakLimits[type]} min</span>}
       </button>)}
     </div>
-    {!ready && <p className="mt-2 text-xs text-subtle">{t.status === "error" ? t.error || "Monitoring isn’t connected." : "Starting your session…"}</p>}
+    {!ready && <p className="mt-2 text-xs text-subtle">{t.status === "error" ? t.error || "Monitoring isn’t connected." : t.status === "location" ? "Verify your office location to start work." : "Starting your session…"}</p>}
   </div>;
 }
