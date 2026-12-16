@@ -63,6 +63,7 @@ export async function POST(request: NextRequest) {
         totalClicks: FieldValue.increment(data.counters.leftClicks + data.counters.rightClicks + data.counters.doubleClicks),
         totalKeyboardInteractions: FieldValue.increment(data.counters.keyboardInteractions),
         totalScrollEvents: FieldValue.increment(data.counters.scrollEvents),
+        currentModule: (data.module || "crm").slice(0, 60), lastVisibility: data.visibility,
         updatedAt: FieldValue.serverTimestamp()
       });
     });

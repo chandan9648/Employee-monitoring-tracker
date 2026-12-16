@@ -15,9 +15,9 @@ for (const line of readFileSync(new URL("../.env.local", import.meta.url), "utf8
 }
 
 const [email, role, organizationId, employeeId] = process.argv.slice(2);
-const ROLES = ["admin", "hr", "manager", "employee"];
+const ROLES = ["super_admin", "admin", "hr", "manager", "employee"];
 if (!email || !ROLES.includes(role) || !organizationId) {
-  console.error("Usage: node scripts/set-claims.mjs <email> <admin|hr|manager|employee> <organizationId> [employeeId]");
+  console.error("Usage: node scripts/set-claims.mjs <email> <super_admin|admin|hr|manager|employee> <organizationId> [employeeId]");
   process.exit(1);
 }
 

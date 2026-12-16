@@ -21,4 +21,5 @@ export function setTheme(t: Theme) {
 }
 
 /** Reads a CSS custom property (theme token) for canvas drawing, which can't use CSS variables directly. */
-export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// Read from <body> so area-scoped overrides (the employee panel's navy surfaces) are included.
+export const cssVar = (name: string) => getComputedStyle(document.body).getPropertyValue(name).trim();

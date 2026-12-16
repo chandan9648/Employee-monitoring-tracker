@@ -62,7 +62,28 @@ const STATUS: Record<string, { tone: Tone; icon: string; label: string }> = {
   disabled: { tone: "rose", icon: "block", label: "Disabled" },
   present: { tone: "green", icon: "check_circle", label: "Present" },
   absent: { tone: "rose", icon: "cancel", label: "Absent" },
-  enabled: { tone: "green", icon: "check_circle", label: "Enabled" }
+  enabled: { tone: "green", icon: "check_circle", label: "Enabled" },
+  // Employee panel: attendance days, leave, tasks and tickets.
+  half_day: { tone: "amber", icon: "contrast", label: "Half day" },
+  leave: { tone: "violet", icon: "beach_access", label: "Leave" },
+  weekend: { tone: "slate", icon: "weekend", label: "Weekend" },
+  holiday: { tone: "blue", icon: "celebration", label: "Holiday" },
+  upcoming: { tone: "slate", icon: "schedule", label: "Upcoming" },
+  in_progress: { tone: "blue", icon: "pending", label: "In progress" },
+  pending: { tone: "amber", icon: "hourglass_top", label: "Pending" },
+  approved: { tone: "green", icon: "check_circle", label: "Approved" },
+  rejected: { tone: "rose", icon: "cancel", label: "Rejected" },
+  cancelled: { tone: "slate", icon: "block", label: "Cancelled" },
+  completed: { tone: "green", icon: "task_alt", label: "Completed" },
+  open: { tone: "blue", icon: "mark_email_unread", label: "Open" },
+  resolved: { tone: "green", icon: "check_circle", label: "Resolved" },
+  closed: { tone: "slate", icon: "lock", label: "Closed" },
+  // Admin panel
+  overdue: { tone: "rose", icon: "alarm", label: "Overdue" },
+  success: { tone: "green", icon: "check_circle", label: "Success" },
+  failure: { tone: "rose", icon: "error", label: "Failed" },
+  denied: { tone: "rose", icon: "gpp_bad", label: "Denied" },
+  inactive: { tone: "slate", icon: "block", label: "Inactive" }
 };
 export function StatusBadge({ status }: { status: string }) {
   const s = STATUS[status] || { tone: "slate" as Tone, icon: "circle", label: status };
@@ -73,9 +94,11 @@ export function StatusBadge({ status }: { status: string }) {
 export function Pill({ children, tone = "slate" }: { children: React.ReactNode; tone?: Tone }) {
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize ${TONES[tone]}`}>{children}</span>;
 }
-export const roleTone = (role: string): Tone => role === "admin" ? "violet" : role === "hr" ? "blue" : role === "manager" ? "amber" : "slate";
+export const roleTone = (role: string): Tone => role === "super_admin" ? "rose" : role === "admin" ? "violet" : role === "hr" ? "blue" : role === "manager" ? "amber" : "slate";
 
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 36, src }: { name: string; size?: number; src?: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element -- small data-URL photo, nothing for next/image to optimise
+  if (src) return <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   // Stable per-person tint from the name, for quick visual scanning in lists.
   const hues = ["bg-blue-500/15 text-blue-700 dark:text-blue-300", "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", "bg-violet-500/15 text-violet-700 dark:text-violet-300", "bg-amber-500/15 text-amber-700 dark:text-amber-300", "bg-rose-500/15 text-rose-700 dark:text-rose-300", "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300"];
   const h = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length;

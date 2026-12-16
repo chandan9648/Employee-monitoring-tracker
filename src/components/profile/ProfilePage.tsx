@@ -41,7 +41,7 @@ export function ProfilePage() {
   </>;
 }
 
-function ChangePassword({ email }: { email: string }) {
+export function ChangePassword({ email }: { email: string }) {
   const { user } = useAuth();
   const [cur, setCur] = useState(""); const [next, setNext] = useState(""); const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ tone: "rose" | "green"; text: string } | null>(null);

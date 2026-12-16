@@ -1,5 +1,6 @@
 import { initializeApp, getApps } from "firebase/app";
 import { getAuth } from "firebase/auth";
+import { type AppCheck, ReCaptchaV3Provider, initializeAppCheck } from "firebase/app-check";
 
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -13,3 +14,8 @@ const config = {
 export const firebaseConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 export const app = getApps().length ? getApps()[0] : initializeApp(config);
 export const auth = getAuth(app);
+
+/** Firebase App Check (optional): enabled when a reCAPTCHA v3 site key is configured. */
+export const appCheck: AppCheck | null = typeof window !== "undefined" && process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+  ? initializeAppCheck(app, { provider: new ReCaptchaV3Provider(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true })
+  : null;

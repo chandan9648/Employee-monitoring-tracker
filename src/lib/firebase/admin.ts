@@ -1,6 +1,7 @@
 import "server-only";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { getAppCheck } from "firebase-admin/app-check";
 import { getFirestore } from "firebase-admin/firestore";
 
 function getAdminApp() {
@@ -16,3 +17,4 @@ function getAdminApp() {
 const adminApp = getAdminApp();
 export const adminAuth = getAuth(adminApp);
 export const db = getFirestore(adminApp);
+export const adminAppCheck = getAppCheck(adminApp);

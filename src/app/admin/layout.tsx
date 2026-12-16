@@ -1,8 +1,10 @@
 "use client";
+import { Suspense } from "react";
 import { AuthGate } from "@/components/auth/AuthGate";
-import { ADMIN_NAV, AppShell } from "@/components/layout/AppShell";
+import { AdminShell } from "@/components/admin/AdminShell";
+import { PageSkeleton } from "@/components/ui/feedback";
 
-// Admin and HR area. Admin/HR accounts are not monitored, so no ActivityTracker here.
+// Admin console for super_admin / admin / hr. Admin accounts are not monitored, so no ActivityTracker here.
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  return <AuthGate area="admin"><AppShell nav={ADMIN_NAV}>{children}</AppShell></AuthGate>;
+  return <AuthGate area="admin"><AdminShell><Suspense fallback={<PageSkeleton />}>{children}</Suspense></AdminShell></AuthGate>;
 }

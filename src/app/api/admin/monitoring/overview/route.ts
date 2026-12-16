@@ -1,18 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase/admin";
-import { requireUser, requireAdmin } from "@/lib/monitoring/auth";
 import { errorResponse } from "@/lib/monitoring/http";
-import { OPEN_STATUSES } from "@/lib/monitoring/sessions";
+import { activeStaff, requireAdminPerm } from "@/lib/admin/server";
+import { liveByEmployee } from "@/lib/admin/data";
 
+// Live counts across the organization's monitored staff (one query on open sessions).
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireUser(request); requireAdmin(user);
-    const snap = await db.collection("employee_sessions")
-      .where("organizationId", "==", user.organizationId)
-      .where("status", "in", OPEN_STATUSES)
-      .limit(500).get();
-    const sessions = snap.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; status?: string }));
-    const count = (st: string) => sessions.filter(s => s.status === st).length;
-    return NextResponse.json({ totalOnline: sessions.length, active: count("active"), idle: count("idle"), onBreak: count("on_break"), sessions });
+    const { user } = await requireAdminPerm(request, "monitoring.view");
+    const [staff, live] = await Promise.all([activeStaff(user.organizationId), liveByEmployee(user.organizationId)]);
+    const c = { active: 0, idle: 0, on_break: 0, disconnected: 0, offline: 0, multiDevice: 0 };
+    for (const e of staff) { const l = live.get(e.employeeId); c[l.status]++; if (l.openSessions > 1) c.multiDevice++; }
+    return NextResponse.json({ totalEmployees: staff.length, totalOnline: c.active + c.idle + c.on_break, active: c.active, idle: c.idle, onBreak: c.on_break, disconnected: c.disconnected, offline: c.offline, multiDevice: c.multiDevice });
   } catch (e) { return errorResponse(e); }
 }

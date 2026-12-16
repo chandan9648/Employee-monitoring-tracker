@@ -4,7 +4,7 @@ import { onAuthStateChanged, User } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 
 export type Claims = { role: string; organizationId: string };
-export const isAdminRole = (role?: string) => role === "admin" || role === "hr";
+export const isAdminRole = (role?: string) => role === "super_admin" || role === "admin" || role === "hr";
 
 /** Current Firebase user plus their role/organization claims (token refreshed so new roles apply at once). */
 export function useAuthClaims() {

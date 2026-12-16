@@ -11,12 +11,12 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
  * Chart colours come from theme tokens (--chart-1/2, validated for each theme's surface), so the
  * charts re-colour when the light/dark toggle changes. Canvas can't read CSS variables, hence cssVar().
  */
-function useChartTheme() {
+export function useChartTheme() {
   const theme = useTheme();
   return useMemo(() => {
     if (typeof window === "undefined") return null;
     return {
-      theme, c1: cssVar("--chart-1"), c2: cssVar("--chart-2"), surface: cssVar("--surface"), line: cssVar("--line"),
+      theme, c1: cssVar("--chart-1"), c2: cssVar("--chart-2"), c3: cssVar("--chart-3"), surface: cssVar("--surface"), line: cssVar("--line"),
       fg: cssVar("--fg"), muted: cssVar("--subtle"), tooltip: cssVar("--tooltip"), tooltipFg: cssVar("--tooltip-fg"),
       font: getComputedStyle(document.body).fontFamily
     };

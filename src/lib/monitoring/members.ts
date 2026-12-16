@@ -6,7 +6,7 @@ import { summaryId } from "@/lib/monitoring/summary";
 
 export const toMs = (v: unknown) => (v instanceof Timestamp ? v.toMillis() : v instanceof Date ? v.getTime() : null);
 export const num = (v: unknown) => (typeof v === "number" ? v : 0);
-export const isAdminRole = (role: string) => role === "admin" || role === "hr";
+export const isAdminRole = (role: string) => role === "super_admin" || role === "admin" || role === "hr";
 export const employeeIdOf = (u: UserRecord) => String(u.customClaims?.employeeId || u.uid);
 
 export type Member = {

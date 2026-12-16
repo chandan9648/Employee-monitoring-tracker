@@ -6,6 +6,7 @@ import { activityReport, resolveRange } from "@/lib/monitoring/detail";
 import { toMember } from "@/lib/monitoring/members";
 
 // The signed-in user's own profile and activity report. Always scoped to the caller.
+// Used by the admin/HR "My profile" page; the employee panel uses /api/employee/*.
 export async function GET(request: NextRequest) {
   try {
     const user = await requireUser(request);

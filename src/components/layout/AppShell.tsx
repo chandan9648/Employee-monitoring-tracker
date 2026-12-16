@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Avatar, Pill, ThemeToggle, roleTone } from "@/components/ui/ui";
 import { useAuth } from "@/components/auth/AuthGate";
 import { endSession } from "@/lib/monitoring/tracker-store";
+import { ConfirmHost, confirmDialog } from "@/components/ui/feedback";
 
 export type NavItem = { href: string; label: string; icon: string; exact?: boolean };
 
@@ -19,8 +20,16 @@ export const ADMIN_NAV: NavItem[] = [
 ];
 export const STAFF_NAV: NavItem[] = [
   { href: "/me", label: "Dashboard", icon: "space_dashboard", exact: true },
-  { href: "/me/history", label: "My activity", icon: "insights" },
-  { href: "/me/profile", label: "My profile", icon: "account_circle" }
+  { href: "/me/attendance", label: "My Attendance", icon: "event_available" },
+  { href: "/me/activity", label: "My Activity", icon: "monitoring" },
+  { href: "/me/hours", label: "Working Hours", icon: "schedule" },
+  { href: "/me/breaks", label: "Break Management", icon: "coffee" },
+  { href: "/me/tasks", label: "My Tasks", icon: "task_alt" },
+  { href: "/me/leave", label: "Leave Management", icon: "beach_access" },
+  { href: "/me/performance", label: "My Performance", icon: "trending_up" },
+  { href: "/me/notifications", label: "Notifications", icon: "notifications" },
+  { href: "/me/profile", label: "My Profile", icon: "account_circle" },
+  { href: "/me/support", label: "Help & Support", icon: "support_agent" }
 ];
 
 export function Brand() {
@@ -30,7 +39,9 @@ export function Brand() {
   </Link>;
 }
 
-export function AppShell({ nav, topbarExtra, children }: { nav: NavItem[]; topbarExtra?: React.ReactNode; children: React.ReactNode }) {
+export function AppShell({ nav, topbarExtra, children, variant = "admin", badges = {}, photo }:
+  { nav: NavItem[]; topbarExtra?: React.ReactNode; children: React.ReactNode; variant?: "admin" | "employee"; badges?: Record<string, number>; photo?: string | null }) {
+  const employee = variant === "employee";
   const { user, claims } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -44,27 +55,42 @@ export function AppShell({ nav, topbarExtra, children }: { nav: NavItem[]; topba
   }, []);
 
   const name = user.displayName || user.email || "";
+  const [signingOut, setSigningOut] = useState(false);
   async function logout() {
-    await endSession(); // closes the monitoring session so logout time is exact
-    await signOut(auth);
-    router.replace("/");
+    setMenu(false);
+    const ok = await confirmDialog({
+      title: "Sign out?",
+      body: employee ? "Your work session will end and your check-out time will be recorded now." : "You’ll need to sign in again to use the dashboard.",
+      confirmLabel: "Sign out",
+      tone: "danger"
+    });
+    if (!ok) return;
+    setSigningOut(true);
+    try {
+      await endSession(); // closes the monitoring session so logout time is exact
+      await signOut(auth);
+      router.replace("/");
+    } catch { setSigningOut(false); }
   }
   const isActive = (n: NavItem) => (n.exact ? pathname === n.href : pathname === n.href || pathname.startsWith(`${n.href}/`));
 
-  const sidebar = <nav className="flex h-full flex-col gap-1 p-4">
+  const activeCls = employee ? "bg-accent-soft text-accent-fg" : "bg-brand-soft text-brand-fg";
+  const sidebar = <nav className="flex h-full flex-col gap-1 overflow-y-auto p-4" aria-label="Main">
     <div className="mb-6 px-2 pt-1"><Brand /></div>
-    <p className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-subtle">Menu</p>
-    {nav.map(n => <Link key={n.href} href={n.href}
-      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive(n) ? "bg-brand-soft text-brand-fg" : "text-muted hover:bg-surface-2 hover:text-fg"}`}>
+    <p className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-subtle">{employee ? "Employee panel" : "Menu"}</p>
+    {nav.map(n => <Link key={n.href} href={n.href} aria-current={isActive(n) ? "page" : undefined}
+      className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive(n) ? activeCls : "text-muted hover:bg-surface-2 hover:text-fg"}`}>
+      {employee && isActive(n) && <span className="absolute inset-y-1.5 left-0 w-1 rounded-r bg-accent" />}
       <Icon name={n.icon} size={20} filled={isActive(n)} />{n.label}
+      {!!badges[n.href] && <span className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-white">{badges[n.href] > 99 ? "99+" : badges[n.href]}</span>}
     </Link>)}
-    <div className="mt-auto rounded-xl border border-line bg-surface-2 p-3 text-xs text-muted">
+    <div className="mt-auto rounded-xl border border-line bg-surface-2 p-3 text-xs text-muted [@media(max-height:820px)]:hidden">
       <div className="mb-1 flex items-center gap-1.5 font-medium text-fg"><Icon name="shield_lock" size={16} />Privacy first</div>
       Only activity counts are recorded — never keystrokes, screenshots or other websites.
     </div>
   </nav>;
 
-  return <div className="min-h-screen lg:pl-64">
+  return <div className={`min-h-screen lg:pl-64 ${employee ? "employee-panel" : ""}`}>
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-surface lg:block">{sidebar}</aside>
     {open && <div className="fixed inset-0 z-40 lg:hidden">
       <div className="absolute inset-0 bg-slate-950/50" onClick={() => setOpen(false)} />
@@ -79,7 +105,7 @@ export function AppShell({ nav, topbarExtra, children }: { nav: NavItem[]; topba
         <ThemeToggle />
         <div className="relative" ref={menuRef}>
           <button onClick={() => setMenu(m => !m)} className="flex items-center gap-2 rounded-lg p-1 pr-2 hover:bg-surface-2" aria-haspopup="menu" aria-expanded={menu}>
-            <Avatar name={name} size={32} />
+            <Avatar name={name} size={32} src={photo} />
             <span className="hidden text-left leading-tight sm:block"><span className="block max-w-40 truncate text-sm font-medium">{user.displayName || user.email}</span><span className="block text-[11px] capitalize text-subtle">{claims.role}</span></span>
             <Icon name="expand_more" size={18} className="text-subtle" />
           </button>
@@ -92,5 +118,9 @@ export function AppShell({ nav, topbarExtra, children }: { nav: NavItem[]; topba
       </div>
     </header>
     <main className="mx-auto max-w-7xl space-y-6 p-4 lg:p-8">{children}</main>
+    <ConfirmHost />
+    {signingOut && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/50 backdrop-blur-sm" role="status" aria-live="polite">
+      <div className="card flex items-center gap-3 px-5 py-4"><Icon name="progress_activity" size={22} className="animate-spin text-brand-fg" />Signing out…</div>
+    </div>}
   </div>;
 }
