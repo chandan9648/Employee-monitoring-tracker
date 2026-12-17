@@ -142,6 +142,8 @@ export type DirEmployee = {
   uid: string; employeeId: string; email: string; name: string; phone: string; department: string; designation: string;
   role: string; active: boolean; photo: string | null; joiningDate: string | null; reportingManagerUid: string | null; reportingManager: string | null;
   location: string | null; shiftId: string | null; leaveQuota: Record<string, number> | null; createdAt: number | null;
+  /** Networks this account may be used from (empty = any). lastIp: the last public IP it used. */
+  allowedIps: string[]; lastIp: string | null;
 };
 const dirCache = new Map<string, { at: number; value: DirEmployee[] }>();
 export const invalidateDirectory = (org: string) => dirCache.delete(org);
@@ -152,7 +154,8 @@ function toDir(id: string, p: FirebaseFirestore.DocumentData): DirEmployee {
     uid: id, employeeId: String(p.employeeId || id), email: p.email || "", name: p.name || "", phone: p.phone || "",
     department: p.department || "", designation: p.designation || "", role: p.role || "employee", active: p.active !== false,
     photo: p.photo || null, joiningDate: jd, reportingManagerUid: p.reportingManagerUid || null, reportingManager: p.reportingManager || null,
-    location: p.location || null, shiftId: p.shiftId || null, leaveQuota: p.leaveQuota || null, createdAt: toMs(p.createdAt)
+    location: p.location || null, shiftId: p.shiftId || null, leaveQuota: p.leaveQuota || null, createdAt: toMs(p.createdAt),
+    allowedIps: Array.isArray(p.allowedIps) ? p.allowedIps : [], lastIp: p.lastIp || null
   };
 }
 

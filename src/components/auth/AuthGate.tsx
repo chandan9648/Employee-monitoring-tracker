@@ -1,11 +1,13 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { sendEmailVerification, signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { useRouter } from "next/navigation";
 import type { User } from "firebase/auth";
 import { Loading } from "@/components/ui/ui";
 import { ConfirmHost, confirmDialog } from "@/components/ui/feedback";
+import { Icon } from "@/components/ui/Icon";
+import { ApiError, IP_BLOCKED_EVENT, monitoringFetch } from "@/lib/monitoring/client";
 import { type Claims, isAdminRole, useAuthClaims } from "@/lib/monitoring/useAuthClaims";
 
 type AuthCtx = { user: User; claims: Claims };
@@ -47,7 +49,51 @@ export function AuthGate({ area, children }: { area: "admin" | "staff"; children
   </div></div>;
   if (!allowed) return <div className="min-h-screen"><Loading label="Redirecting…" /></div>;
   if (claims.verifyEmail && !user.emailVerified) return <VerifyEmail user={user} />;
-  return <Ctx.Provider value={{ user, claims }}>{children}</Ctx.Provider>;
+  return <NetworkCheck uid={user.uid}><Ctx.Provider value={{ user, claims }}>{children}</Ctx.Provider></NetworkCheck>;
+}
+
+type Blocked = { ip: string; message: string };
+
+/**
+ * Accounts a Super Admin locked to certain IP addresses: checks the network once when the app opens, and again
+ * whenever any API call is refused with IP_NOT_ALLOWED (e.g. after switching from office Wi-Fi to mobile data).
+ */
+function NetworkCheck({ uid, children }: { uid: string; children: React.ReactNode }) {
+  const [state, setState] = useState<"checking" | "ok" | Blocked>("checking");
+  const check = useCallback(async () => {
+    setState("checking");
+    try { await monitoringFetch("/api/auth/check", undefined, "GET"); setState("ok"); }
+    catch (e) { setState(e instanceof ApiError && e.code === "IP_NOT_ALLOWED" ? s => (typeof s === "object" ? s : { ip: "", message: e.message }) : "ok"); }
+  }, []);
+  useEffect(() => { void check(); }, [check, uid]);
+  useEffect(() => {
+    const on = (e: Event) => setState((e as CustomEvent<Blocked>).detail);
+    window.addEventListener(IP_BLOCKED_EVENT, on);
+    return () => window.removeEventListener(IP_BLOCKED_EVENT, on);
+  }, []);
+  if (state === "checking") return <div className="min-h-screen"><Loading label="Checking your network…" /></div>;
+  if (state !== "ok") return <IpBlocked blocked={state} onRetry={() => void check()} />;
+  return <>{children}</>;
+}
+
+function IpBlocked({ blocked, onRetry }: { blocked: Blocked; onRetry: () => void }) {
+  async function leave() {
+    if (!(await confirmDialog({ title: "Sign out?", body: "You can sign in again once you’re on an approved network.", confirmLabel: "Sign out", tone: "danger" }))) return;
+    await signOut(auth).catch(() => {});
+    window.location.assign("/login");
+  }
+  return <div className="grid min-h-screen place-items-center p-6"><div className="card max-w-md space-y-4 p-6 text-sm">
+    <span className="grid h-12 w-12 place-items-center rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-300"><Icon name="wifi_lock" size={26} /></span>
+    <p className="text-lg font-semibold">This network isn’t approved</p>
+    <p className="text-muted">Your account can only be used from the networks your admin approved (for example, the office Wi-Fi).</p>
+    {blocked.ip && <p className="rounded-lg bg-surface-2 px-3 py-2">Your current IP address: <b className="font-mono text-fg">{blocked.ip}</b></p>}
+    <p className="text-muted">Connect to an approved network and try again, or ask your admin to add this IP address to your account.</p>
+    <div className="flex flex-wrap gap-2">
+      <button className="btn btn-primary" onClick={onRetry}><Icon name="refresh" size={18} />Try again</button>
+      <button className="btn btn-ghost" onClick={() => void leave()}>Sign out</button>
+    </div>
+    <ConfirmHost />
+  </div></div>;
 }
 
 /** Organization owners confirm their email before the workspace opens (the API enforces the same rule). */

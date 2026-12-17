@@ -88,6 +88,7 @@ export default function EmployeeDetail({ params }: { params: Promise<{ uid: stri
             <Field label="Joining date" value={e.joiningDate || "—"} /><Field label="Reporting manager" value={e.reportingManagerUid ? <Link className="text-brand-fg hover:underline" href={`/admin/employees/${e.reportingManagerUid}`}>{e.reportingManager}</Link> : "—"} />
             <Field label="Shift" value={e.shift ? `${e.shift.name} (${e.shift.start}–${e.shift.end})` : `Company hours (${r.data.policyShift.start}–${r.data.policyShift.end})`} /><Field label="Office location" value={e.location || "—"} />
             <Field label="Account created" value={fmtDT(e.authCreatedAt)} /><Field label="Email verified" value={e.emailVerified ? "Yes" : "No"} />
+            <Field label="Allowed networks" value={e.allowedIps?.length ? <span className="font-mono text-xs">{e.allowedIps.join(", ")}</span> : "Any network"} /><Field label="Last used IP" value={e.lastIp ? <span className="font-mono text-xs">{e.lastIp}</span> : "—"} />
           </dl>
           {!!e.reports.length && <div className="mt-5 border-t border-line pt-4"><p className="mb-2 text-xs font-medium text-subtle">Direct reports ({e.reports.length})</p>
             <ul className="space-y-1.5">{e.reports.map(x => <li key={x.uid}><Link href={`/admin/employees/${x.uid}`} className="flex items-center gap-2 text-sm hover:underline"><Avatar name={x.name} size={22} />{x.name}<span className="text-xs text-subtle">{x.designation}</span></Link></li>)}</ul></div>}

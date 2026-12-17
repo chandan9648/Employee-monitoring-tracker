@@ -74,6 +74,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `You can't create a ${d.role.replace("_", " ")} account.` }, { status: 403 });
     }
     if (d.photo && !has(ctx, "employees.edit")) throw new Error("FORBIDDEN");
+    if (d.allowedIps?.length && user.role !== "super_admin") return NextResponse.json({ error: "Only a Super Admin can set allowed IP addresses." }, { status: 403 });
     const org = user.organizationId;
     const dir = await directory(org);
     const taken = new Set(dir.map(e => e.employeeId));
@@ -102,12 +103,12 @@ export async function POST(request: NextRequest) {
         uid: created.uid, employeeId, organizationId: org, name: d.name, email: d.email, role: d.role,
         department: d.department, designation: d.designation, phone: d.phone, joiningDate: d.joiningDate || null,
         reportingManagerUid: manager?.uid || null, reportingManager: manager ? manager.name || manager.email : null,
-        location: d.location || null, shiftId: d.shiftId || null, photo: d.photo || null,
+        location: d.location || null, shiftId: d.shiftId || null, photo: d.photo || null, allowedIps: d.allowedIps || [],
         active: true, createdBy: user.uid, createdAt: FieldValue.serverTimestamp()
       });
     } finally { await releaseSeat(org, seat); }
     invalidateDirectory(org);
-    await adminAudit(request, user, "employee.create", { targetUid: created.uid, targetEmployeeId: employeeId, targetName: d.name, details: { role: d.role, department: d.department } });
+    await adminAudit(request, user, "employee.create", { targetUid: created.uid, targetEmployeeId: employeeId, targetName: d.name, details: { role: d.role, department: d.department, ...(d.allowedIps?.length ? { allowedIps: d.allowedIps } : {}) } });
     return NextResponse.json({ uid: created.uid, employeeId, email: d.email, role: d.role, sendResetEmail: !d.password }, { status: 201 });
   } catch (e) { return errorResponse(e); }
 }

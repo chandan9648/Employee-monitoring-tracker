@@ -1,12 +1,23 @@
 import { z } from "zod";
 import { ALL_PERMISSIONS, ROLES } from "@/lib/admin/permissions";
 import { REPORT_KEYS } from "@/lib/admin/report-keys";
+import { MAX_IP_RULES, parseIpRule } from "@/lib/security/ip-core";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
 const text = (max: number) => z.string().trim().max(max);
 const photo = z.union([z.literal(""), z.string().startsWith("data:image/jpeg;base64,").max(80_000)]);
 const id = z.string().trim().min(1).max(128);
+/** Allowed IP addresses: IPv4, IPv4 CIDR range or IPv6; normalized and de-duplicated. Empty = any network. */
+const allowedIps = z.array(z.string().max(64)).max(MAX_IP_RULES, `At most ${MAX_IP_RULES} IP addresses`).transform((list, ctx) => {
+  const out: string[] = [];
+  for (const raw of list) {
+    const r = parseIpRule(raw);
+    if (!r) { ctx.addIssue({ code: "custom", message: `“${raw.slice(0, 40)}” isn’t a valid IP address or range` }); return z.NEVER; }
+    if (!out.includes(r)) out.push(r);
+  }
+  return out;
+});
 
 export const employeeCreateSchema = z.object({
   name: text(80).min(2, "Name is too short"),
@@ -22,7 +33,8 @@ export const employeeCreateSchema = z.object({
   reportingManagerUid: id.nullable().optional(),
   location: text(80).nullable().optional(),
   shiftId: id.nullable().optional(),
-  photo: photo.optional()
+  photo: photo.optional(),
+  allowedIps: allowedIps.optional()
 });
 
 export const employeeUpdateSchema = z.object({
@@ -39,6 +51,7 @@ export const employeeUpdateSchema = z.object({
   role: z.enum(ROLES).optional(),
   disabled: z.boolean().optional(),
   password: z.string().min(8).max(100).optional(),
+  allowedIps: allowedIps.optional(),
   leaveQuota: z.object({ casual: z.number().min(0).max(365), sick: z.number().min(0).max(365), paid: z.number().min(0).max(365) }).nullable().optional()
 }).refine(v => Object.keys(v).length > 0, "Nothing to update");
 

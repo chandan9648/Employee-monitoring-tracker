@@ -128,6 +128,13 @@ A notification is deleted from Firestore 24 hours after it is read (for admin no
   `gcloud firestore fields ttls update expireAt --collection-group=notifications --enable-ttl` and the same for `notification_tombstones`.
 - Deleting leaves a tiny tombstone (id only, kept 90 days) in `notification_tombstones` so reminders with a fixed id (task assigned, leave decided, absences) are not raised again.
 
+### Network (IP address) lock
+A Super Admin can limit any account (except their own) to approved networks: **Employees → Add / Edit → Allowed IP addresses**. Each entry is an IPv4 address (`49.36.12.7`), an IPv4 range (`49.36.12.0/24`), an IPv6 address, or an IPv6 network (`2401:4900:8f5c:54d4::/64`; IPv6 devices rotate their own address, so allow the /64). Local addresses from `ipconfig` (192.168.x.x, fe80::) never reach the server and are refused. Leave the list empty for no restriction.
+- Every API call is checked (`requireUser`), not only sign-in. A blocked person sees the IP they're on.
+- Each block is audit-logged (`auth.ip_blocked`) and raises a security alert for admins. The form offers the person's last used IP and your own current IP.
+- The address checked is the network's **public** IP (office broadband / Wi-Fi), not the device's LAN address, which browsers can't reveal. Home and mobile-data IPs change often, so use the office's static IP.
+- **Set this up for your host before relying on it.** The client IP must come from a header your proxy sets: `CLIENT_IP_HEADER` (e.g. `x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) or, by default, the right-most `X-Forwarded-For` entry (`TRUSTED_PROXY_HOPS`, default 1). Entries further left can be forged by the client and are ignored.
+
 ## Environment
 See `.env.example`: Firebase web config, `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` (server only — never expose), `ORG_TIMEZONE`, `NEXT_PUBLIC_RECAPTCHA_SITE_KEY`, `APP_CHECK_ENFORCE`, `CRON_SECRET`.
 

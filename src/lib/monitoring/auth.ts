@@ -4,6 +4,7 @@ import { adminAppCheck, adminAuth } from "@/lib/firebase/admin";
 import { LIMITS, ipOf, rateLimit } from "@/lib/monitoring/rate-limit";
 import { assertSubscriptionAccess } from "@/lib/billing/state";
 import { assertOrganizationActive } from "@/lib/organization/status";
+import { assertIpAllowed, clientIp } from "@/lib/security/ip";
 
 export type UserContext = {
   uid: string;
@@ -19,7 +20,7 @@ export type UserContext = {
 /** Staff API calls that must keep working when the subscription lapses (closing an open work session). */
 const SUBSCRIPTION_EXEMPT_PATHS = ["/api/monitoring/session/end"];
 /** Calls an owner who has not verified their email may still make (to see the verification screen state). */
-const UNVERIFIED_ALLOWED_PATHS = ["/api/admin/me"];
+const UNVERIFIED_ALLOWED_PATHS = ["/api/admin/me", "/api/auth/check"];
 
 /**
  * Verifies the Firebase ID token and derives identity from its custom claims only — never from the request body.
@@ -45,6 +46,8 @@ export async function requireUser(request: NextRequest): Promise<UserContext> {
   // A platform admin can suspend an organization; its members are then refused everywhere.
   await assertOrganizationActive(organizationId);
   const role = String(decoded.role || "employee");
+  // Per-account network lock (employees/{uid}.allowedIps, set by a Super Admin): every API call is checked.
+  await assertIpAllowed({ uid: decoded.uid, organizationId, employeeId: String(decoded.employeeId || decoded.uid), role, name: typeof decoded.name === "string" ? decoded.name : undefined, email: decoded.email }, clientIp(request));
   // Staff (monitored) accounts only use paid CRM features, so their APIs are gated by the company subscription here.
   // Admin-area roles are gated in requireAdminPerm, which leaves billing and account pages reachable.
   if (!["super_admin", "admin", "hr"].includes(role) && !SUBSCRIPTION_EXEMPT_PATHS.includes(request.nextUrl.pathname)) {

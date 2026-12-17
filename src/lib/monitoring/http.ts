@@ -19,6 +19,8 @@ export function errorResponse(error: unknown) {
   if (message.startsWith("SEAT_LIMIT: ")) return NextResponse.json({ error: message.slice(12), code: "EMPLOYEE_LIMIT_REACHED" }, { status: 403 });
   // Organization owner who signed up but has not confirmed their email address yet.
   if (message === "EMAIL_NOT_VERIFIED") return NextResponse.json({ error: "Verify your email address to continue.", code: "EMAIL_NOT_VERIFIED" }, { status: 403 });
+  // Account restricted to approved networks (Allowed IP addresses on the employee) and called from another one.
+  if (message.startsWith("IP_NOT_ALLOWED:")) return NextResponse.json({ error: `This account can only be used from approved networks. Your current IP address (${message.slice(15)}) isn’t on the list — ask your admin to add it.`, code: "IP_NOT_ALLOWED", ip: message.slice(15) }, { status: 403 });
   if (message === "ORGANIZATION_SUSPENDED") return NextResponse.json({ error: "This organization is suspended. Contact support.", code: "ORGANIZATION_SUSPENDED" }, { status: 403 });
   if (message === "BILLING_NOT_CONFIGURED") return NextResponse.json({ error: "Payments are not configured on the server yet (Razorpay keys missing)." }, { status: 503 });
   // Razorpay API errors (descriptions are safe to show; they never contain keys).

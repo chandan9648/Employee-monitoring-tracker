@@ -9,11 +9,14 @@ import { useAdmin } from "@/components/admin/AdminShell";
 import { api, useApi } from "@/lib/useApi";
 import { ROLE_LABELS } from "@/lib/admin/permissions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { MAX_IP_RULES, ipv6Network64, ipv6NetworkRule, parseIpRule } from "@/lib/security/ip-core";
+import { monitoringFetch } from "@/lib/monitoring/client";
 
 export type AdminEmployee = {
   uid: string; employeeId: string; email: string; name: string; phone: string; department: string; designation: string; role: string; active: boolean;
   photo: string | null; joiningDate: string | null; reportingManagerUid: string | null; reportingManager: string | null; location: string | null; shiftId: string | null;
   leaveQuota: Record<string, number> | null; createdAt: number | null;
+  allowedIps?: string[]; lastIp?: string | null;
 };
 type Dept = { id: string | null; name: string; designations: string[] };
 type ShiftOpt = { id: string; name: string; start: string; end: string };
@@ -58,6 +61,10 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
   // New accounts: set a password now by default (the email link stays available). Edits: optional new password.
   const [inviteByEmail, setInviteByEmail] = useState(false);
   const [confirmPw, setConfirmPw] = useState("");
+  const [ips, setIps] = useState<string[]>(employee?.allowedIps || []);
+  // Network lock: Super Admin only, never on their own account (the server enforces the same).
+  const canLockIp = me.role === "super_admin" && (!editing || employee!.uid !== me.uid);
+  const ipsChanged = JSON.stringify(ips) !== JSON.stringify(employee?.allowedIps || []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -93,6 +100,7 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
           if (!(await confirmDialog({ title: `Change role to ${ROLE_LABEL[f.role]}?`, body: "The person is signed out everywhere and gets the new role's access when they sign in again.", confirmLabel: "Change role", tone: "danger" }))) { setBusy(false); return; }
           body.role = f.role;
         }
+        if (canLockIp && ipsChanged) body.allowedIps = ips;
         if (f.password) {
           if (!(await confirmDialog({ title: "Set a new password?", body: `${f.name || f.email} is signed out on every device and must sign in with the new password. Share it with them securely.`, confirmLabel: "Set password", tone: "danger" }))) { setBusy(false); return; }
           body.password = f.password;
@@ -101,7 +109,7 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
         toast.success("Employee updated", f.password ? `${f.name} · new password set` : f.name);
         onSaved(employee!.uid);
       } else {
-        const r = await api.post("/api/admin/employees", { ...common, email: f.email.trim(), role: f.role, ...(f.joiningDate ? { joiningDate: f.joiningDate } : {}), ...(f.employeeId.trim() ? { employeeId: f.employeeId.trim() } : {}), ...(!inviteByEmail ? { password: f.password } : {}) });
+        const r = await api.post("/api/admin/employees", { ...common, email: f.email.trim(), role: f.role, ...(f.joiningDate ? { joiningDate: f.joiningDate } : {}), ...(f.employeeId.trim() ? { employeeId: f.employeeId.trim() } : {}), ...(!inviteByEmail ? { password: f.password } : {}), ...(canLockIp && ips.length ? { allowedIps: ips } : {}) });
         if (r.sendResetEmail) {
           await sendPasswordResetEmail(auth, f.email.trim()).then(() => toast.success("Employee created", `${r.employeeId} · a set-password email was sent to ${f.email.trim()}`))
             .catch(() => toast.warning("Employee created", "The set-password email couldn’t be sent. Use “Send password reset” on their profile."));
@@ -166,6 +174,10 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
         <p className="text-xs text-subtle">Leave empty to keep the current password. A new password signs them out on every device.</p>
         <PasswordFields password={f.password} confirm={confirmPw} onPassword={set("password")} onConfirm={setConfirmPw} optional />
       </fieldset>}
+      {canLockIp && <fieldset className="space-y-3 rounded-xl border border-line p-4">
+        <legend className="px-1 text-xs font-medium text-muted">Allowed IP addresses (device / network lock)</legend>
+        <IpRules value={ips} onChange={setIps} lastIp={employee?.lastIp || null} name={f.name || f.email} />
+      </fieldset>}
       {error && <Alert tone="rose">{error}</Alert>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="btn btn-outline">Cancel</button>
@@ -181,5 +193,70 @@ function PasswordFields({ password, confirm, onPassword, onConfirm, optional }: 
       <PasswordInput id="ef-pw" autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={password} onChange={onPassword} required={!optional} /></div>
     <div><label className="label" htmlFor="ef-pw2">Confirm password{optional ? "" : " *"}</label>
       <PasswordInput id="ef-pw2" autoComplete="new-password" value={confirm} onChange={e => onConfirm(e.target.value)} required={!optional || password.length > 0} /></div>
+  </div>;
+}
+
+/**
+ * Edits the account's IP allow-list. Empty = can sign in from anywhere. The address is the network's public IP
+ * (office Wi-Fi / broadband), which is what the server sees; a browser can't reveal a device's own LAN address.
+ */
+function IpRules({ value, onChange, lastIp, name }: { value: string[]; onChange: (v: string[]) => void; lastIp: string | null; name: string }) {
+  const [draft, setDraft] = useState("");
+  const [kind, setKind] = useState<"v6" | "v4">("v6");
+  const [err, setErr] = useState("");
+  const [mine, setMine] = useState<string | null>(null);
+  useEffect(() => { monitoringFetch("/api/auth/check", undefined, "GET").then(r => setMine(r.ip || null)).catch(() => {}); }, []);
+  // IPv6 box: "::/64" is already shown, so only the network part (first four groups) is typed. A full address
+  // pasted from ipconfig works too. An IPv6 typed into the IPv4 box is treated the same way.
+  const fromDraft = (raw: string) => kind === "v6" || raw.includes(":") ? ipv6NetworkRule(raw) : parseIpRule(raw);
+  const preview = draft.trim() ? fromDraft(draft) : null;
+  function addDraft() {
+    if (kind === "v6" && !ipv6NetworkRule(draft)) {
+      setErr(/^\s*(192\.168\.|10\.|fe80)/i.test(draft) ? "That’s a local address from ipconfig. Use the line “IPv6 Address” that starts with 2… (e.g. 2401:4900:8f5c:54d4)." : "Type the first four parts of the IPv6 address, e.g. 2401:4900:8f5c:54d4 (or paste the whole “IPv6 Address” from ipconfig).");
+      return;
+    }
+    add(preview || draft);
+  }
+  function add(raw: string) {
+    setErr("");
+    const r = parseIpRule(raw);
+    if (!r) return setErr("Enter the network’s public IPv4, e.g. 49.36.12.7, or a range like 49.36.12.0/24. Local addresses (192.168.x.x) don’t work.");
+    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|fe80:|::1$)/.test(r)) return setErr("That’s a local address inside your router (from ipconfig). Use the network’s public IP: click “Add your current IP” while on that network, or search “what is my ip”.");
+    if (value.includes(r)) return setDraft("");
+    if (value.length >= MAX_IP_RULES) return setErr(`At most ${MAX_IP_RULES} addresses.`);
+    onChange([...value, r]); setDraft("");
+  }
+  // IPv6 devices rotate their own address, so suggest the whole /64 network instead of one address.
+  const asRule = (ip: string, label: string) => { const net = ipv6Network64(ip); return net ? { ip: net, label: `${label} (network)` } : { ip, label }; };
+  const suggest = [lastIp && asRule(lastIp, `${name || "their"} last used IP`), mine && asRule(mine, "your current IP")]
+    .filter((x, i, all): x is { ip: string; label: string } => !!x && !!parseIpRule(x.ip) && !value.includes(parseIpRule(x.ip)!) && all.findIndex(y => y && y.ip === x.ip) === i);
+  return <div className="space-y-3">
+    <p className="text-xs text-subtle">Leave empty to allow sign-in from any network. With addresses listed, this person can only use the app from those networks; other networks are blocked and you get a security alert.</p>
+    {value.length > 0 && <ul className="flex flex-wrap gap-2">{value.map(ip => <li key={ip} className="flex items-center gap-1 rounded-lg bg-surface-2 py-1 pl-3 pr-1 font-mono text-xs">
+      {ip}<button type="button" className="rounded p-0.5 text-subtle hover:text-rose-600" onClick={() => onChange(value.filter(x => x !== ip))} aria-label={`Remove ${ip}`}><Icon name="close" size={16} /></button>
+    </li>)}</ul>}
+    <div className="inline-flex rounded-lg border border-line p-0.5 text-xs" role="radiogroup" aria-label="Address type">
+      {([["v6", "IPv6 network"], ["v4", "IPv4 address"]] as const).map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={kind === k}
+        className={`rounded-md px-3 py-1 font-medium ${kind === k ? "bg-brand-soft text-brand-fg" : "text-muted hover:text-fg"}`} onClick={() => { setKind(k); setErr(""); }}>{label}</button>)}
+    </div>
+    <div className="flex gap-2">
+      <div className="relative min-w-0 flex-1">
+        <input className={`input font-mono ${kind === "v6" ? "!pr-16" : ""}`} value={draft} maxLength={64}
+          placeholder={kind === "v6" ? "2401:4900:8f5c:54d4" : "49.36.12.7 or 49.36.12.0/24"}
+          aria-label={kind === "v6" ? "IPv6 network: first four parts" : "IPv4 address or range"} aria-describedby="ef-ip-hint"
+          onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addDraft(); } }} />
+        {kind === "v6" && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-subtle" aria-hidden>::/64</span>}
+      </div>
+      <button type="button" className="btn btn-outline" onClick={addDraft} disabled={!draft.trim()}><Icon name="add" size={18} />Add</button>
+    </div>
+    <p id="ef-ip-hint" className="text-xs text-subtle">
+      {preview ? <>Will be added as <span className="font-mono text-fg">{preview}</span></>
+        : kind === "v6" ? <>From <code>ipconfig</code>, copy the first four parts of “IPv6 Address” (e.g. <span className="font-mono">2401:4900:8f5c:54d4</span>) — or paste the whole line.</>
+          : <>Search “what is my ip” on the office network. Don’t use 192.168.x.x from <code>ipconfig</code>.</>}
+    </p>
+    {suggest.length > 0 && <div className="flex flex-wrap gap-2">{suggest.map(s => <button key={s.ip} type="button" className="btn btn-ghost btn-sm" onClick={() => add(s.ip)}>
+      <Icon name="add" size={16} />Add {s.label} <span className="font-mono">{s.ip}</span></button>)}</div>}
+    {err && <p className="text-xs text-rose-600 dark:text-rose-400">{err}</p>}
+    {value.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">Home and mobile-data IPs usually change every few days; use the office’s fixed (static) IP so they aren’t locked out.</p>}
   </div>;
 }

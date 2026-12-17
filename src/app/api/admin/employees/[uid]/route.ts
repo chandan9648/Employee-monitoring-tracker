@@ -12,6 +12,7 @@ import { liveByEmployee, orgLeaves, today } from "@/lib/admin/data";
 import { employeeMetrics } from "@/lib/admin/reports";
 import { countsTowardSeats } from "@/lib/billing/core";
 import { releaseSeat, reserveSeat } from "@/lib/billing/server";
+import { invalidateIpState } from "@/lib/security/ip";
 
 type Params = { params: Promise<{ uid: string }> };
 
@@ -63,7 +64,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const { authUser, emp, role: targetRole } = await target(org, uid);
 
     // Which permission each kind of change needs.
-    const profileKeys = ["name", "email", "phone", "department", "designation", "joiningDate", "reportingManagerUid", "location", "shiftId", "photo", "role", "password"] as const;
+    const profileKeys = ["name", "email", "phone", "department", "designation", "joiningDate", "reportingManagerUid", "location", "shiftId", "photo", "role", "password", "allowedIps"] as const;
     if (profileKeys.some(k => d[k] !== undefined)) must(ctx, "employees.edit");
     if (d.disabled !== undefined) must(ctx, "employees.deactivate");
     if (d.leaveQuota !== undefined && !has(ctx, "leave.approve") && !has(ctx, "employees.edit")) throw new Error("FORBIDDEN");
@@ -71,12 +72,17 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (!canManageAccount(user.role, targetRole)) return deny("You can't change an account with a higher or equal role.");
     if (uid === user.uid && (d.disabled || (d.role && d.role !== targetRole))) return NextResponse.json({ error: "You can't disable your own account or change your own role." }, { status: 400 });
     if (d.role && d.role !== targetRole && !assignableRoles(user.role).includes(d.role)) return deny(`You can't assign the ${d.role.replace("_", " ")} role.`);
+    // Network lock: Super Admin only, and never on their own account (they could lock themselves out).
+    const ipsChanged = d.allowedIps !== undefined && JSON.stringify(d.allowedIps) !== JSON.stringify(emp.allowedIps);
+    if (ipsChanged && user.role !== "super_admin") return deny("Only a Super Admin can change allowed IP addresses.");
+    if (ipsChanged && uid === user.uid) return NextResponse.json({ error: "You can't restrict your own account to IP addresses." }, { status: 400 });
 
     const dir = await directory(org);
     const profile: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp(), updatedBy: user.uid };
     for (const k of ["name", "phone", "department", "designation", "joiningDate", "location", "shiftId"] as const) if (d[k] !== undefined) profile[k] = d[k];
     if (d.photo !== undefined) profile.photo = d.photo || null;
     if (d.leaveQuota !== undefined) profile.leaveQuota = d.leaveQuota;
+    if (ipsChanged) profile.allowedIps = d.allowedIps;
     if (d.reportingManagerUid !== undefined) {
       if (d.reportingManagerUid === uid) throw new Error("BAD_REQUEST: An employee can't report to themselves");
       const m = d.reportingManagerUid ? dir.find(e => e.uid === d.reportingManagerUid) : null;
@@ -108,11 +114,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       await db.collection("employees").doc(uid).set(profile, { merge: true });
     } finally { await releaseSeat(org, seat); }
     if (d.shiftId !== undefined) invalidateSettings(org);
+    if (ipsChanged) invalidateIpState(uid);
     invalidateDirectory(org);
 
-    const changed = Object.keys(d).filter(k => k !== "password" && k !== "photo");
-    const action = roleChanged ? "employee.role_change" : d.disabled !== undefined ? (d.disabled ? "employee.deactivate" : "employee.activate") : d.password ? "employee.password_set" : "employee.update";
-    await adminAudit(request, user, action, { targetUid: uid, targetEmployeeId: emp.employeeId, targetName: emp.name || emp.email, details: { changed, ...(roleChanged ? { from: targetRole, to: d.role } : {}) } });
+    const changed = Object.keys(d).filter(k => k !== "password" && k !== "photo" && (k !== "allowedIps" || ipsChanged));
+    const action = ipsChanged && !roleChanged && d.disabled === undefined && !d.password ? "employee.ip_restriction" : roleChanged ? "employee.role_change" : d.disabled !== undefined ? (d.disabled ? "employee.deactivate" : "employee.activate") : d.password ? "employee.password_set" : "employee.update";
+    await adminAudit(request, user, action, { targetUid: uid, targetEmployeeId: emp.employeeId, targetName: emp.name || emp.email, details: { changed, ...(roleChanged ? { from: targetRole, to: d.role } : {}), ...(ipsChanged ? { allowedIps: { from: emp.allowedIps, to: d.allowedIps } } : {}) } });
     if (roleChanged || d.disabled) {
       await notifyAdmins(org, [{ n: { type: "security", title: roleChanged ? "Role changed" : "Account deactivated", body: `${user.name || user.email} ${roleChanged ? `changed ${emp.name || emp.email} from ${targetRole} to ${d.role}` : `deactivated ${emp.name || emp.email}`}.`, link: "/admin/audit", employeeId: emp.employeeId, employeeName: emp.name } }]);
     }

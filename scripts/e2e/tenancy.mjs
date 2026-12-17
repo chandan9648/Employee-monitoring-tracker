@@ -290,6 +290,46 @@ console.log("\n16. Master Admin panel");
   check("master admin isn't let into a company's admin APIs", r.status === 403, `(got ${r.status})`);
 }
 
+console.log("\n17. Device / network (IP address) lock");
+{
+  const OFFICE = "203.0.113.5", HOME = "198.51.100.9";
+  const as = (ip, path = "/api/auth/check") => call("GET", path, emp.token, undefined, { "x-forwarded-for": ip });
+  r = await call("PATCH", `/api/admin/employees/${emp.uid}`, hr.token, { allowedIps: [OFFICE] });
+  check("HR can't set allowed IPs (Super Admin only)", ...is(r, 403));
+  r = await call("PATCH", `/api/admin/employees/${emp.uid}`, ownerA.token, { allowedIps: ["300.1.1.1"] });
+  check("an invalid IP address is refused (400)", ...is(r, 400));
+  r = await call("PATCH", `/api/admin/employees/${ownerA.uid}`, ownerA.token, { allowedIps: [OFFICE] });
+  check("a Super Admin can't lock their own account", ...is(r, 400));
+  r = await call("PATCH", `/api/admin/employees/${emp.uid}`, ownerA.token, { allowedIps: [OFFICE, " 203.0.113.5 ", "192.0.2.0/24"] });
+  check("Super Admin locks the employee to the office IP and a range", ...is(r, 200));
+  r = await call("GET", `/api/admin/employees/${emp.uid}`, ownerA.token);
+  check("…saved normalized and de-duplicated", JSON.stringify(r.body?.employee?.allowedIps) === JSON.stringify([OFFICE, "192.0.2.0/24"]), JSON.stringify(r.body?.employee?.allowedIps));
+  r = await as(OFFICE);
+  check("employee on the office network gets in", r.status === 200 && r.body.ip === OFFICE, JSON.stringify(r.body));
+  r = await as("192.0.2.77", "/api/employee/dashboard");
+  check("…and from inside the allowed range", ...is(r, 200));
+  r = await as(HOME);
+  check("employee on another network is blocked with the IP shown", r.status === 403 && r.body?.code === "IP_NOT_ALLOWED" && r.body?.ip === HOME, JSON.stringify(r.body));
+  r = await as(HOME, "/api/employee/dashboard");
+  check("…on every API, not only the login check", r.status === 403 && r.body?.code === "IP_NOT_ALLOWED", `(got ${r.status})`);
+  r = await as(`${OFFICE}, ${HOME}`);
+  check("a forged X-Forwarded-For entry doesn't bypass the lock", r.status === 403 && r.body?.ip === HOME, JSON.stringify(r.body));
+  await sleep(1500);
+  r = await call("GET", "/api/admin/notifications", ownerA.token);
+  check("admins get a security alert about the blocked network", r.status === 200 && r.body.items.some(n => n.type === "security" && n.body.includes(HOME)), JSON.stringify(r.body?.items?.map(n => n.title)));
+  r = await call("GET", `/api/admin/employees/${emp.uid}`, ownerA.token);
+  check("the employee's last used IP is recorded for the admin", r.body?.employee?.lastIp === OFFICE, JSON.stringify(r.body?.employee?.lastIp));
+  r = await call("PATCH", `/api/admin/employees/${emp.uid}`, ownerA.token, { allowedIps: ["2401:4900:8f5c:54d4::/64"] });
+  check("Super Admin allows a whole IPv6 network (/64)", ...is(r, 200));
+  r = await as("2401:4900:8f5c:54d4:14dc:1cee:50a5:8528");
+  check("…a device on it gets in, even with a rotating IPv6 address", ...is(r, 200));
+  r = await as("2401:4900:8f5c:54d5::1");
+  check("…a different IPv6 network is blocked", r.status === 403 && r.body?.code === "IP_NOT_ALLOWED", `(got ${r.status})`);
+  r = await call("PATCH", `/api/admin/employees/${emp.uid}`, ownerA.token, { allowedIps: [] });
+  r = await as(HOME);
+  check("clearing the list allows any network again", r.status === 200, `(got ${r.status})`);
+}
+
 console.log("\n11-14. Billing: webhook signature, duplicates, expiry");
 const event = JSON.stringify({ event: "order.paid", payload: {}, created_at: Math.floor(Date.now() / 1000) });
 r = await call("POST", "/api/webhooks/razorpay", null, event, { "x-razorpay-signature": "0".repeat(64), "x-razorpay-event-id": "evt_bad" });
