@@ -10,8 +10,9 @@ export const metadata: Metadata = {
   description: "CRM employee activity and attendance monitoring"
 };
 
-// Applies the saved (or OS) theme before first paint so the page never flashes the wrong theme.
-const themeInit = `try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="dark"}`;
+// Light by default for every visitor; dark only when they chose it with the theme toggle (saved in localStorage).
+// Runs before first paint so the page never flashes the wrong theme.
+const themeInit = `try{document.documentElement.dataset.theme=localStorage.getItem("theme")==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en" className={inter.variable} suppressHydrationWarning>

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 
 export type Theme = "light" | "dark";
 
-const read = (): Theme => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 function subscribe(cb: () => void) {
   const obs = new MutationObserver(cb);
   obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -12,7 +12,7 @@ function subscribe(cb: () => void) {
 
 /** Current theme; re-renders when the toggle changes it. */
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, read, () => "dark");
+  return useSyncExternalStore(subscribe, read, () => "light");
 }
 
 export function setTheme(t: Theme) {
