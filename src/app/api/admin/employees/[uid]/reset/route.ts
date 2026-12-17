@@ -10,7 +10,7 @@ import { adminAudit, requireAdminPerm } from "@/lib/admin/server";
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ uid: string }> }) {
   try {
-    const { user } = await requireAdminPerm(request, "employees.edit", { bucket: "sensitive" });
+    const { user } = await requireAdminPerm(request, "employees.edit", { bucket: "sensitive", billingExempt: true });
     const { uid } = await params;
     const t = await adminAuth.getUser(uid).catch(() => null);
     if (!t || t.customClaims?.organizationId !== user.organizationId || !t.email) throw new Error("NOT_FOUND");

@@ -10,6 +10,8 @@ import { employeeUpdateSchema, zodError } from "@/lib/admin/schemas";
 import { adminAudit, directory, has, invalidateDirectory, must, notifyAdmins, requireAdminPerm } from "@/lib/admin/server";
 import { liveByEmployee, orgLeaves, today } from "@/lib/admin/data";
 import { employeeMetrics } from "@/lib/admin/reports";
+import { countsTowardSeats } from "@/lib/billing/core";
+import { releaseSeat, reserveSeat } from "@/lib/billing/server";
 
 type Params = { params: Promise<{ uid: string }> };
 
@@ -51,7 +53,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 // Edits profile fields, reporting line, shift, photo, leave quota, role, password or enabled state.
 export async function PATCH(request: NextRequest, { params }: Params) {
   try {
-    const ctx = await requireAdminPerm(request, ["employees.edit", "employees.deactivate", "leave.approve"]);
+    const ctx = await requireAdminPerm(request, ["employees.edit", "employees.deactivate", "leave.approve"], { billingExempt: true });
     const { user } = ctx;
     const { uid } = await params;
     const parsed = employeeUpdateSchema.safeParse(await request.json());
@@ -86,19 +88,25 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (d.shiftId && !(await getShifts(org)).some(s => s.id === d.shiftId)) throw new Error("BAD_REQUEST: Shift not found");
     if (d.location && !ctx.company.locations.some(l => l.name === d.location)) throw new Error("BAD_REQUEST: Unknown office location");
 
-    const authUpdate: { disabled?: boolean; password?: string; displayName?: string; email?: string } = {};
-    if (d.disabled !== undefined) authUpdate.disabled = d.disabled;
-    if (d.password) authUpdate.password = d.password;
-    if (d.name) authUpdate.displayName = d.name;
-    if (d.email && d.email !== authUser.email) { authUpdate.email = d.email; profile.email = d.email; }
-    try { if (Object.keys(authUpdate).length) await adminAuth.updateUser(uid, authUpdate); }
-    catch (err) { if ((err as { code?: string }).code === "auth/email-already-exists") return NextResponse.json({ error: "Another account already uses this email." }, { status: 409 }); throw err; }
+    // Reactivating an account (or moving one off the Super Admin role) takes a seat: check the plan's employee limit.
+    const nextRole = d.role || targetRole;
+    const takesSeat = countsTowardSeats({ role: nextRole, active: d.disabled === undefined ? emp.active : !d.disabled }) && !countsTowardSeats({ role: targetRole, active: emp.active });
     const roleChanged = !!d.role && d.role !== targetRole;
-    if (roleChanged) { await adminAuth.setCustomUserClaims(uid, { ...authUser.customClaims, role: d.role }); profile.role = d.role; }
-    if (d.disabled !== undefined) profile.active = !d.disabled;
-    // Disabling, a password change or a role change signs the user out everywhere.
-    if (d.disabled || d.password || roleChanged) await adminAuth.revokeRefreshTokens(uid);
-    await db.collection("employees").doc(uid).set(profile, { merge: true });
+    const seat = takesSeat ? await reserveSeat(org) : null;
+    try {
+      const authUpdate: { disabled?: boolean; password?: string; displayName?: string; email?: string } = {};
+      if (d.disabled !== undefined) authUpdate.disabled = d.disabled;
+      if (d.password) authUpdate.password = d.password;
+      if (d.name) authUpdate.displayName = d.name;
+      if (d.email && d.email !== authUser.email) { authUpdate.email = d.email; profile.email = d.email; }
+      try { if (Object.keys(authUpdate).length) await adminAuth.updateUser(uid, authUpdate); }
+      catch (err) { if ((err as { code?: string }).code === "auth/email-already-exists") return NextResponse.json({ error: "Another account already uses this email." }, { status: 409 }); throw err; }
+      if (roleChanged) { await adminAuth.setCustomUserClaims(uid, { ...authUser.customClaims, role: d.role }); profile.role = d.role; }
+      if (d.disabled !== undefined) profile.active = !d.disabled;
+      // Disabling, a password change or a role change signs the user out everywhere.
+      if (d.disabled || d.password || roleChanged) await adminAuth.revokeRefreshTokens(uid);
+      await db.collection("employees").doc(uid).set(profile, { merge: true });
+    } finally { await releaseSeat(org, seat); }
     if (d.shiftId !== undefined) invalidateSettings(org);
     invalidateDirectory(org);
 
@@ -118,7 +126,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
  */
 export async function DELETE(request: NextRequest, { params }: Params) {
   try {
-    const { user } = await requireAdminPerm(request, "employees.deactivate");
+    const { user } = await requireAdminPerm(request, "employees.deactivate", { billingExempt: true });
     const { uid } = await params;
     const org = user.organizationId;
     const { emp, role } = await target(org, uid);

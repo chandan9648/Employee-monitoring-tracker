@@ -9,7 +9,7 @@ import { ADMIN_ALERTS, adminAudit, companyRef, invalidateCompany, requireAdminPe
 // Company information, policies (attendance, breaks, leave, monitoring) and notification preferences.
 export async function GET(request: NextRequest) {
   try {
-    const { user, company, perms } = await requireAdminPerm(request, ["settings.manage", "notifications.view"]);
+    const { user, company, perms } = await requireAdminPerm(request, ["settings.manage", "notifications.view"], { billingExempt: true });
     const policy = await getSettings(user.organizationId);
     return NextResponse.json({
       policy, alerts: ADMIN_ALERTS, canEdit: perms.includes("settings.manage"),
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const { user } = await requireAdminPerm(request, "settings.manage");
+    const { user } = await requireAdminPerm(request, "settings.manage", { billingExempt: true });
     const parsed = settingsPatchSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: zodError(parsed.error) }, { status: 400 });
     const { policy, company } = parsed.data;

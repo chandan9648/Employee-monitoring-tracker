@@ -8,6 +8,8 @@ import { getShifts } from "@/lib/employee/server";
 import { assignableRoles, isAdminAreaRole } from "@/lib/admin/permissions";
 import { employeeCreateSchema, zodError } from "@/lib/admin/schemas";
 import { type DirEmployee, adminAudit, companyRef, directory, has, invalidateCompany, invalidateDirectory, must, requireAdminPerm } from "@/lib/admin/server";
+import { countsTowardSeats } from "@/lib/billing/core";
+import { releaseSeat, reserveSeat } from "@/lib/billing/server";
 
 const SORTS: Record<string, (a: DirEmployee, b: DirEmployee) => number> = {
   name: (a, b) => (a.name || a.email).localeCompare(b.name || b.email),
@@ -26,7 +28,7 @@ const SORTS: Record<string, (a: DirEmployee, b: DirEmployee) => number> = {
  */
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await requireAdminPerm(request, ["employees.view", "tasks.assign", "departments.manage", "reports.view", "monitoring.view"]);
+    const ctx = await requireAdminPerm(request, ["employees.view", "tasks.assign", "departments.manage", "reports.view", "monitoring.view"], { billingExempt: true });
     const { user } = ctx;
     const p = new URL(request.url).searchParams;
     const all = await directory(user.organizationId);
@@ -76,7 +78,7 @@ async function nextEmployeeId(org: string, taken: Set<string>) {
 // Creates the Firebase Authentication account, sets role/organization claims and the profile document.
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireAdminPerm(request, "employees.create", { bucket: "sensitive" });
+    const ctx = await requireAdminPerm(request, "employees.create", { bucket: "sensitive", billingExempt: true });
     const { user, company } = ctx;
     const parsed = employeeCreateSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: zodError(parsed.error) }, { status: 400 });
@@ -95,24 +97,29 @@ export async function POST(request: NextRequest) {
     if (d.shiftId && !(await getShifts(org)).some(s => s.id === d.shiftId)) throw new Error("BAD_REQUEST: Shift not found");
     if (d.location && !company.locations.some(l => l.name === d.location)) throw new Error("BAD_REQUEST: Unknown office location");
 
+    // Employee limit of the company's plan, enforced server-side. The seat is reserved in a transaction so parallel
+    // requests can't both take the last one; it is released once the account document exists (and then counts itself).
+    const seat = countsTowardSeats({ role: d.role }) ? await reserveSeat(org) : null;
     const employeeId = d.employeeId || await nextEmployeeId(org, taken);
     let created: UserRecord;
     try {
-      created = await adminAuth.createUser({ email: d.email, password: d.password || `${randomBytes(18).toString("base64url")}aA1!`, displayName: d.name });
-    } catch (caught) {
-      const code = (caught as { code?: string })?.code;
-      if (code === "auth/email-already-exists") return NextResponse.json({ error: "An account with this email already exists." }, { status: 409 });
-      if (code === "auth/invalid-password") return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
-      throw caught;
-    }
-    await adminAuth.setCustomUserClaims(created.uid, { role: d.role, organizationId: org, employeeId });
-    await db.collection("employees").doc(created.uid).set({
-      uid: created.uid, employeeId, organizationId: org, name: d.name, email: d.email, role: d.role,
-      department: d.department, designation: d.designation, phone: d.phone, joiningDate: d.joiningDate || null,
-      reportingManagerUid: manager?.uid || null, reportingManager: manager ? manager.name || manager.email : null,
-      location: d.location || null, shiftId: d.shiftId || null, photo: d.photo || null,
-      active: true, createdBy: user.uid, createdAt: FieldValue.serverTimestamp()
-    });
+      try {
+        created = await adminAuth.createUser({ email: d.email, password: d.password || `${randomBytes(18).toString("base64url")}aA1!`, displayName: d.name });
+      } catch (caught) {
+        const code = (caught as { code?: string })?.code;
+        if (code === "auth/email-already-exists") return NextResponse.json({ error: "An account with this email already exists." }, { status: 409 });
+        if (code === "auth/invalid-password") return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+        throw caught;
+      }
+      await adminAuth.setCustomUserClaims(created.uid, { role: d.role, organizationId: org, employeeId });
+      await db.collection("employees").doc(created.uid).set({
+        uid: created.uid, employeeId, organizationId: org, name: d.name, email: d.email, role: d.role,
+        department: d.department, designation: d.designation, phone: d.phone, joiningDate: d.joiningDate || null,
+        reportingManagerUid: manager?.uid || null, reportingManager: manager ? manager.name || manager.email : null,
+        location: d.location || null, shiftId: d.shiftId || null, photo: d.photo || null,
+        active: true, createdBy: user.uid, createdAt: FieldValue.serverTimestamp()
+      });
+    } finally { await releaseSeat(org, seat); }
     invalidateDirectory(org);
     await adminAudit(request, user, "employee.create", { targetUid: created.uid, targetEmployeeId: employeeId, targetName: d.name, details: { role: d.role, department: d.department } });
     return NextResponse.json({ uid: created.uid, employeeId, email: d.email, role: d.role, sendResetEmail: !d.password }, { status: 201 });

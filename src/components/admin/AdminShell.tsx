@@ -13,7 +13,8 @@ import { monitoringFetch } from "@/lib/monitoring/client";
 import type { Permission } from "@/lib/admin/permissions";
 
 // ---------- admin context (role, permissions, unread alerts, people for search) ----------
-export type AdminMe = { uid: string; role: string; organizationId: string; permissions: Permission[]; assignableRoles: string[]; companyName: string | null; locations: string[]; name: string | null };
+export type SubscriptionSummary = { status: string; allowed: boolean; reason: string; accessUntil: number | null; planId: string | null; trialEndsAt: number | null };
+export type AdminMe = { uid: string; role: string; organizationId: string; permissions: Permission[]; assignableRoles: string[]; companyName: string | null; locations: string[]; name: string | null; platformAdmin: boolean; subscription: SubscriptionSummary };
 export type LiteEmployee = { uid: string; employeeId: string; name: string; email: string; department: string; designation: string; role: string; active: boolean };
 type Ctx = { me: AdminMe; can: (p: Permission) => boolean; unread: number; refreshUnread: () => void; people: LiteEmployee[] | null; loadPeople: (force?: boolean) => void };
 const AdminCtx = createContext<Ctx | null>(null);
@@ -23,7 +24,8 @@ export function useAdmin() {
   return v;
 }
 
-type NavItem = { href: string; label: string; icon: string; perm: Permission[]; exact?: boolean };
+/** `platform` items are shown only to platform (SaaS operator) admins; the API checks the claim again. */
+type NavItem = { href: string; label: string; icon: string; perm: Permission[]; exact?: boolean; platform?: boolean };
 export const ADMIN_SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: "Main", items: [
     { href: "/admin", label: "Dashboard", icon: "space_dashboard", perm: ["employees.view", "monitoring.view", "attendance.view"], exact: true },
@@ -47,6 +49,10 @@ export const ADMIN_SECTIONS: { title: string; items: NavItem[] }[] = [
     { href: "/admin/roles", label: "Roles & Permissions", icon: "admin_panel_settings", perm: ["roles.manage", "audit.view", "settings.manage"] },
     { href: "/admin/audit", label: "Audit Logs", icon: "policy", perm: ["audit.view"] },
     { href: "/admin/settings", label: "System Settings", icon: "settings", perm: ["settings.manage", "notifications.view"] }
+  ] },
+  { title: "Billing", items: [
+    { href: "/admin/billing", label: "Subscription & Billing", icon: "credit_card", perm: ["billing.view", "billing.manage"] },
+    { href: "/admin/platform", label: "Platform Admin", icon: "domain", perm: [], platform: true }
   ] }
 ];
 
@@ -95,7 +101,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
 function Frame({ children, role }: { children: React.ReactNode; role: string }) {
   const { user } = useAuth();
-  const { can, unread } = useAdmin();
+  const { can, unread, me } = useAdmin();
   const pathname = usePathname();
   const router = useRouter();
   const [mobile, setMobile] = useState(false);
@@ -111,7 +117,7 @@ function Frame({ children, role }: { children: React.ReactNode; role: string }) 
   }, []);
   const toggle = () => setCollapsed(c => { try { localStorage.setItem("admin-sidebar", c ? "open" : "collapsed"); } catch { /* ignore */ } return !c; });
 
-  const sections = ADMIN_SECTIONS.map(s => ({ ...s, items: s.items.filter(i => i.perm.some(can)) })).filter(s => s.items.length);
+  const sections = ADMIN_SECTIONS.map(s => ({ ...s, items: s.items.filter(i => (i.platform ? me.platformAdmin : i.perm.some(can))) })).filter(s => s.items.length);
   const isActive = (n: NavItem) => (n.exact ? pathname === n.href : pathname === n.href || pathname.startsWith(`${n.href}/`));
   const badge = (href: string) => (href === "/admin/notifications" ? unread : 0);
 
@@ -173,7 +179,7 @@ function Frame({ children, role }: { children: React.ReactNode; role: string }) 
         </div>
       </div>
     </header>
-    <main className="mx-auto min-w-0 max-w-[1500px] space-y-6 p-3 sm:p-4 lg:p-8">{children}</main>
+    <main className="mx-auto min-w-0 max-w-[1500px] space-y-6 p-3 sm:p-4 lg:p-8"><SubscriptionBanner />{children}</main>
     {signingOut && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/50 backdrop-blur-sm" role="status"><div className="card flex items-center gap-3 px-5 py-4"><Icon name="progress_activity" size={22} className="animate-spin text-brand-fg" />Signing out…</div></div>}
   </div>;
 }
@@ -222,5 +228,31 @@ function GlobalSearch({ sections }: { sections: { items: NavItem[] }[] }) {
           <Icon name="north_east" size={16} className="text-subtle" />
         </button>)}
     </div>}
+  </div>;
+}
+
+/**
+ * Billing state across the console: restricted access, failed payment grace, trial countdown, scheduled cancellation.
+ * The server enforces access (HTTP 402); this only explains it and links to Billing, which always stays reachable.
+ */
+function SubscriptionBanner() {
+  const { me, can } = useAdmin();
+  const pathname = usePathname();
+  const s = me.subscription;
+  if (pathname.startsWith("/admin/billing") || pathname.startsWith("/admin/platform")) return null;
+  const until = s.accessUntil ? new Date(s.accessUntil).toLocaleDateString(undefined, { dateStyle: "medium" }) : null;
+  const daysLeft = s.trialEndsAt ? Math.max(0, Math.ceil((s.trialEndsAt - Date.now()) / 86_400_000)) : null;
+  let tone: "rose" | "amber" | "blue" | null = null, text = "";
+  if (!s.allowed) { tone = "rose"; text = s.reason; }
+  else if (s.reason.includes("enforcement is off")) return null;
+  else if (s.status === "pending") { tone = "amber"; text = `A recurring payment failed. Access continues${until ? ` until ${until}` : ""} while Razorpay retries.`; }
+  else if (s.status === "cancelled") { tone = "amber"; text = `Your subscription is cancelled. Access continues${until ? ` until ${until}` : ""}.`; }
+  else if (s.status === "trialing" && daysLeft !== null) { tone = "blue"; text = `Free trial: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left. The first charge happens automatically when it ends.`; }
+  if (!tone) return null;
+  const styles = { rose: "bg-rose-500/10 text-rose-700 dark:text-rose-300", amber: "bg-amber-500/10 text-amber-700 dark:text-amber-300", blue: "bg-blue-500/10 text-blue-700 dark:text-blue-300" }[tone];
+  return <div role={tone === "rose" ? "alert" : "status"} className={`flex flex-wrap items-center gap-3 rounded-lg px-4 py-3 text-sm ${styles}`}>
+    <Icon name={tone === "rose" ? "lock" : tone === "amber" ? "warning" : "hourglass_top"} size={20} />
+    <span className="min-w-0 flex-1">{text}</span>
+    {(can("billing.view") || can("billing.manage")) ? <Link href="/admin/billing" className="btn btn-sm btn-primary">Open billing</Link> : <span className="text-xs">Ask your Super Admin to update billing.</span>}
   </div>;
 }

@@ -5,6 +5,7 @@ Enterprise-oriented CRM-only employee activity monitoring starter.
 ## Included
 - Next.js App Router, TypeScript, Tailwind CSS v4.
 - Firebase client authentication and Firebase Admin token verification.
+- Company-based SaaS subscriptions with Razorpay (plans, trial, Checkout, webhooks, employee limits, platform console) — see *Subscriptions & billing*.
 - Session start, heartbeat, activity batch and session end API routes.
 - Browser-only activity counts: mouse clicks, double clicks, keyboard interaction counts and scroll events.
 - Idle/visibility detection; no typed text, key values, form contents, screenshots or mouse coordinates are collected.
@@ -137,6 +138,53 @@ node scripts/set-claims.mjs <email> super_admin <organizationId>
 ```
 
 The user signs out and in again. Everyone else is added from Employee Management → "Add employee" (generated employee ID, invite email or initial password). Accounts created elsewhere appear after "Sync accounts".
+
+## Subscriptions & billing (Razorpay)
+Company-based SaaS billing: one Razorpay subscription per company (= organization), shared by all its employees.
+
+**Plans** (defaults, editable by a platform admin; stored in `subscription_plans`): Starter ₹499/mo · 5 employees, Growth ₹999/mo · 15, Business ₹1,999/mo · 40. Yearly = 10 × monthly. Razorpay plans are created lazily (one per plan, cycle and price, guarded by a Firestore lock) and never duplicated; a price change creates a new Razorpay plan for new subscribers while existing ones keep the price they authorized.
+
+**Pages:** `/pricing` (public) · `/admin/billing` Subscription & Billing (status, usage, dates, payments, cancel, resume, recovery) · `/admin/billing/plans` (subscribe with Checkout, upgrade/downgrade) · `/admin/platform` Platform Admin (all companies, MRR/ARR, distribution, payments, plan editor, failed webhooks, audit).
+
+**Who can do what:** `billing.view` / `billing.manage` permissions. Super Admin has both; Admin has view only by default (a Super Admin can grant manage on Roles & Permissions). The platform console needs the custom claim `platformAdmin: true`:
+```bash
+node scripts/set-claims.mjs <email> --platform-admin on    # sign out and in again
+```
+
+**Flow:** `POST /api/billing/subscription` (server picks plan/price, creates the Razorpay subscription, returns only key_id + subscription_id) → Razorpay Checkout (customer authorizes the mandate) → `POST /api/billing/verify` (HMAC of `payment_id|subscription_id` with the key secret, then the state is read from Razorpay's API) → webhooks keep it current. Creating a subscription never grants access by itself; only Razorpay-confirmed states do.
+
+**Trial** (optional, 7 days): the mandate is authorized at checkout with `start_at` = trial end, so the first charge happens at trial end and is disclosed before checkout. One trial per company and per owner (hashed email in `trial_registry`).
+
+**Access rules** (`src/lib/billing/core.ts`, enforced in `requireAdminPerm` and in `requireUser` for staff): active → full; trial → until trial end; pending → `BILLING_PENDING_GRACE_DAYS` grace; halted/expired/completed → restricted; cancelled → until paid-through date; paused → `BILLING_PAUSED_ACCESS`. Restricted APIs answer `402 SUBSCRIPTION_INACTIVE`. Billing, notifications, settings, roles, employee management and profile stay reachable. **`BILLING_ENFORCEMENT=off` (default) keeps every company working during rollout**; set `on` once companies have subscribed.
+
+**Employee limit:** checked on the server when creating an employee, reactivating one or moving an account off Super Admin. A seat is reserved in a Firestore transaction on `companies/{org}` (counted with active accounts), so parallel requests can't exceed the limit. Super Admin accounts don't use a seat. Nothing is ever deleted on downgrade, cancellation or expiry; over-limit companies just can't add more.
+
+**Plan changes:** Razorpay Update Subscription (`schedule_change_at` now or cycle_end). Downgrading below the active employee count is blocked for "now" and needs an explicit acknowledgement for "cycle end". Any amount Razorpay charges for an immediate change is decided by Razorpay and shown on its invoice; the app adds no proration of its own. The company's plan and limit change only when Razorpay reports the new plan.
+
+### Firestore (new collections, all server-only; rules deny clients)
+| Collection | Key | Contents |
+|---|---|---|
+| `companies` | organizationId | companyId, companyName, ownerId, planId, subscriptionStatus, employeeLimit, billingCycle, planAmount (paise), razorpayCustomerId, razorpaySubscriptionId, pendingSubscriptionId, currentPeriodStart/End, nextChargeAt, startAt, trialEndsAt, trialUsed, pendingSince, cancelAtCycleEnd, pendingChange, pendingSeats, createdAt, updatedAt |
+| `subscription_plans` | starter / growth / business | name, monthlyPrice, yearlyPrice (₹), employeeLimit, features, isActive, monthly/yearlyRazorpayPlanId (+Amount), razorpayPlanIds (history) |
+| `company_subscriptions` | Razorpay subscription id | companyId, planId, status, razorpayStatus, billingCycle, startAt, currentPeriodStart/End, cancelAtCycleEnd, isTrial, trialEndsAt, createdAt, updatedAt |
+| `payment_history` | Razorpay payment id | companyId, razorpayPaymentId, razorpaySubscriptionId, amount (paise), currency, status, method, paymentDate, invoiceId, createdAt (immutable except status reconciliation) |
+| `billing_events` | Razorpay event id | eventId, eventType, processingStatus (processing/processed/ignored/failed), attempts, receivedAt, processedAt, error (no payload or secrets) |
+| `subscription_audit_logs` | auto | companyId, action, previousPlan, newPlan, performedBy, details, timestamp |
+| `trial_registry` | sha256(owner email) | companyId, subscriptionId, at |
+
+Deploy rules + indexes again: `firebase deploy --only firestore:rules,firestore:indexes` (4 new composite indexes).
+
+### Setup
+1. **Env** (server only, see `.env.example`): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, optional `BILLING_ENFORCEMENT`, `BILLING_PENDING_GRACE_DAYS`, `BILLING_PAUSED_ACCESS`, `BILLING_TRIAL_ENABLED`, `BILLING_TRIAL_DAYS`. Never prefix them with `NEXT_PUBLIC_`.
+2. **Razorpay Dashboard** (start in **Test Mode**): Account & Settings → API Keys → generate keys → put them in env. Subscriptions must be enabled on the account (Payments → Subscriptions); for UPI AutoPay / e-mandate ask Razorpay to enable recurring methods. Plans are created by the app on first checkout, or link existing ones in Platform Admin → Plans (the amount and period are checked).
+3. **Webhook**: Account & Settings → Webhooks → Add: URL `https://<your-domain>/api/webhooks/razorpay`, a strong secret (same value as `RAZORPAY_WEBHOOK_SECRET`), events: `subscription.authenticated`, `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.paused`, `subscription.resumed`, `subscription.completed`, `subscription.updated`, `payment.failed`. Local testing needs a public tunnel (e.g. ngrok); without webhooks, "Refresh status" on Billing reads the state from Razorpay.
+4. **Daily job**: `POST /api/billing/cron` with header `x-cron-secret: <CRON_SECRET>` (reconciles subscriptions past their dates, sends trial-ending / renewal / expiry notifications).
+5. Make yourself platform admin (above), open `/admin/platform`, check the plans, then subscribe from `/admin/billing/plans` with Razorpay test cards / UPI `success@razorpay`.
+6. When ready, set `BILLING_ENFORCEMENT=on`.
+
+### Test checklist (Razorpay Test Mode)
+Automated (`npm test`): checkout and webhook signature verification (valid / invalid / tampered body), webhook duplicate handling, status mapping, access rules for every state (incl. trial expiry, grace, paid-through), employee-limit and reservation logic, downgrade rules, plan lookup for old prices, billing permissions.
+Manual: subscribe with and without trial → `trialing`/`active`; successful renewal (Dashboard → subscription → simulate charge) → payment row + notification; failed charge (test card that fails) → `pending` then `halted`, recovery via new subscription; resend a webhook → logged as duplicate; send one with a wrong signature → 400; cancel now / at cycle end; upgrade now; downgrade with too many employees (blocked now, acknowledged at cycle end); add employees up to the limit (incl. two at once); a company admin calling `/api/platform/*` → 403; company B can't read company A's billing (all billing routes use the caller's own organization); `BILLING_ENFORCEMENT=on` with an expired subscription → paid APIs 402, Billing still works.
 
 ## Deployment
 1. Create the Firebase project, enable Email/Password sign-in, create a service account and fill `.env.local` (or the host's secret store).

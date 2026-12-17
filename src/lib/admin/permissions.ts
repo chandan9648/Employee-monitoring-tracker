@@ -31,7 +31,9 @@ export const PERMISSIONS = {
   "settings.manage": "Manage company settings & policies",
   "notifications.view": "Receive admin notifications",
   "roles.manage": "Manage role permissions",
-  "audit.view": "View audit logs"
+  "audit.view": "View audit logs",
+  "billing.view": "View subscription & billing",
+  "billing.manage": "Manage subscription (subscribe, change plan, cancel)"
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
@@ -41,12 +43,14 @@ export const PERMISSION_GROUPS: [string, Permission[]][] = [
   ["Monitoring & attendance", ["monitoring.view", "attendance.view", "attendance.approve", "breaks.view"]],
   ["Workforce", ["tasks.view", "tasks.assign", "leave.view", "leave.approve", "performance.view"]],
   ["Reports", ["reports.view", "reports.export"]],
-  ["System", ["departments.manage", "settings.manage", "notifications.view", "roles.manage", "audit.view"]]
+  ["System", ["departments.manage", "settings.manage", "notifications.view", "roles.manage", "audit.view"]],
+  ["Billing", ["billing.view", "billing.manage"]]
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   super_admin: ALL_PERMISSIONS,
-  admin: ALL_PERMISSIONS,
+  // Paying for and cancelling the subscription is the company owner's (Super Admin's) call by default.
+  admin: ALL_PERMISSIONS.filter(p => p !== "billing.manage"),
   hr: ["employees.view", "employees.create", "employees.edit", "monitoring.view", "attendance.view", "attendance.approve", "breaks.view",
     "tasks.view", "tasks.assign", "leave.view", "leave.approve", "performance.view", "reports.view", "reports.export", "notifications.view"],
   manager: [],

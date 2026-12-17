@@ -83,7 +83,21 @@ const STATUS: Record<string, { tone: Tone; icon: string; label: string }> = {
   success: { tone: "green", icon: "check_circle", label: "Success" },
   failure: { tone: "rose", icon: "error", label: "Failed" },
   denied: { tone: "rose", icon: "gpp_bad", label: "Denied" },
-  inactive: { tone: "slate", icon: "block", label: "Inactive" }
+  inactive: { tone: "slate", icon: "block", label: "Inactive" },
+  // Billing
+  none: { tone: "slate", icon: "remove_circle_outline", label: "No subscription" },
+  created: { tone: "slate", icon: "pending", label: "Awaiting authorization" },
+  trialing: { tone: "blue", icon: "hourglass_top", label: "Trial" },
+  authenticated: { tone: "blue", icon: "verified", label: "Authorized" },
+  halted: { tone: "rose", icon: "pause_circle", label: "Halted" },
+  paused: { tone: "amber", icon: "pause", label: "Paused" },
+  expired: { tone: "rose", icon: "event_busy", label: "Expired" },
+  captured: { tone: "green", icon: "check_circle", label: "Paid" },
+  failed: { tone: "rose", icon: "error", label: "Failed" },
+  processed: { tone: "green", icon: "check_circle", label: "Processed" },
+  ignored: { tone: "slate", icon: "do_not_disturb_on", label: "Ignored" },
+  processing: { tone: "blue", icon: "progress_activity", label: "Processing" },
+  refunded: { tone: "slate", icon: "undo", label: "Refunded" }
 };
 export function StatusBadge({ status }: { status: string }) {
   const s = STATUS[status] || { tone: "slate" as Tone, icon: "circle", label: status };

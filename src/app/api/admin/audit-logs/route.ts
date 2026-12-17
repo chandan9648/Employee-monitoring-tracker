@@ -13,7 +13,7 @@ import { adminAudit, requireAdminPerm } from "@/lib/admin/server";
  */
 export async function GET(request: NextRequest) {
   try {
-    const { user } = await requireAdminPerm(request, "audit.view");
+    const { user } = await requireAdminPerm(request, "audit.view", { billingExempt: true });
     const p = new URL(request.url).searchParams;
     let q: FirebaseFirestore.Query = db.collection("audit_logs").where("organizationId", "==", user.organizationId);
     if (p.get("category")) q = q.where("category", "==", p.get("category"));
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 // Records admin sign-in / sign-out (sent by the admin panel).
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await requireAdminPerm(request);
+    const { user } = await requireAdminPerm(request, undefined, { billingExempt: true });
     const parsed = auditEventSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid event" }, { status: 400 });
     await adminAudit(request, user, `auth.admin_${parsed.data.event}`, { targetUid: user.uid, targetName: user.name || user.email });

@@ -2,6 +2,7 @@ import "server-only";
 import { NextRequest } from "next/server";
 import { adminAppCheck, adminAuth } from "@/lib/firebase/admin";
 import { LIMITS, ipOf, rateLimit } from "@/lib/monitoring/rate-limit";
+import { assertSubscriptionAccess } from "@/lib/billing/state";
 
 export type UserContext = {
   uid: string;
@@ -10,7 +11,12 @@ export type UserContext = {
   role: string;
   email?: string;
   name?: string;
+  /** SaaS operator (platform-wide billing console). Custom claim `platformAdmin: true`, never set by the app itself. */
+  platformAdmin?: boolean;
 };
+
+/** Staff API calls that must keep working when the subscription lapses (closing an open work session). */
+const SUBSCRIPTION_EXEMPT_PATHS = ["/api/monitoring/session/end"];
 
 /**
  * Verifies the Firebase ID token and derives identity from its custom claims only — never from the request body.
@@ -31,12 +37,19 @@ export async function requireUser(request: NextRequest): Promise<UserContext> {
   const organizationId = String(decoded.organizationId || "");
   if (!organizationId) throw new Error("FORBIDDEN");
   rateLimit(`user:${decoded.uid}`, LIMITS.user);
+  const role = String(decoded.role || "employee");
+  // Staff (monitored) accounts only use paid CRM features, so their APIs are gated by the company subscription here.
+  // Admin-area roles are gated in requireAdminPerm, which leaves billing and account pages reachable.
+  if (!["super_admin", "admin", "hr"].includes(role) && !SUBSCRIPTION_EXEMPT_PATHS.includes(request.nextUrl.pathname)) {
+    await assertSubscriptionAccess(organizationId);
+  }
   return {
     uid: decoded.uid,
     employeeId: String(decoded.employeeId || decoded.uid),
     organizationId,
-    role: String(decoded.role || "employee"),
-    email: decoded.email, name: typeof decoded.name === "string" ? decoded.name : undefined
+    role,
+    email: decoded.email, name: typeof decoded.name === "string" ? decoded.name : undefined,
+    platformAdmin: decoded.platformAdmin === true
   };
 }
 

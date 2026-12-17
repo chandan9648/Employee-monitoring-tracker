@@ -50,7 +50,9 @@ export const LIMITS = {
   /** File exports (heavy queries + file generation). */
   export: 10,
   /** Password reset emails, password changes, account creation. */
-  sensitive: 20
+  sensitive: 20,
+  /** Subscription creation, plan changes, cancellation, checkout verification. */
+  billing: 10
 } as const;
 
 /** Applies a named limit to the user: `rateLimitUser(user.uid, "export")`. */

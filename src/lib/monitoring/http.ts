@@ -14,6 +14,15 @@ export function errorResponse(error: unknown) {
   if (message.startsWith("CONFLICT: ")) return NextResponse.json({ error: message.slice(10) }, { status: 409 });
   // Office GPS verification is switched on and the employee has no fresh verified location.
   if (message.startsWith("LOCATION_REQUIRED: ")) return NextResponse.json({ error: message.slice(19), code: "LOCATION_REQUIRED" }, { status: 428 });
+  // Subscription guard (paid features) and employee-limit enforcement.
+  if (message.startsWith("SUBSCRIPTION_REQUIRED: ")) return NextResponse.json({ error: message.slice(23), code: "SUBSCRIPTION_INACTIVE" }, { status: 402 });
+  if (message.startsWith("SEAT_LIMIT: ")) return NextResponse.json({ error: message.slice(12), code: "EMPLOYEE_LIMIT_REACHED" }, { status: 403 });
+  if (message === "BILLING_NOT_CONFIGURED") return NextResponse.json({ error: "Payments are not configured on the server yet (Razorpay keys missing)." }, { status: 503 });
+  // Razorpay API errors (descriptions are safe to show; they never contain keys).
+  if (error instanceof Error && error.name === "RazorpayError") {
+    console.error("Razorpay error:", message);
+    return NextResponse.json({ error: `Payment provider: ${message}` }, { status: 502 });
+  }
   if (error instanceof RateLimitError || message === "RATE_LIMITED") {
     const retry = error instanceof RateLimitError ? error.retryAfter : 60;
     return NextResponse.json({ error: `Too many requests. Try again in ${retry} s.` }, { status: 429, headers: { "Retry-After": String(retry) } });

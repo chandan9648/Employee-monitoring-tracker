@@ -7,7 +7,7 @@ import { requireAdminPerm } from "@/lib/admin/server";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { user } = await requireAdminPerm(request, "notifications.view");
+    const { user } = await requireAdminPerm(request, "notifications.view", { billingExempt: true });
     const { id } = await params;
     const parsed = z.object({ read: z.boolean() }).safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });

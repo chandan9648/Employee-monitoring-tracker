@@ -11,6 +11,15 @@ service cloud.firestore {
     match /location_verifications/{id} {
       allow read, write: if false;
     }
+    // Subscription & billing. Written only by trusted server code (billing API after verified Razorpay calls, and the
+    // signature-verified Razorpay webhook). No client may read or change subscription status, limits or payments.
+    match /companies/{companyId} { allow read, write: if false; }
+    match /subscription_plans/{planId} { allow read, write: if false; }
+    match /company_subscriptions/{subscriptionId} { allow read, write: if false; }
+    match /payment_history/{paymentId} { allow read, write: if false; }
+    match /billing_events/{eventId} { allow read, write: if false; }
+    match /subscription_audit_logs/{id} { allow read, write: if false; }
+    match /trial_registry/{key} { allow read, write: if false; }
     match /{document=**} {
       allow read, write: if false;
     }

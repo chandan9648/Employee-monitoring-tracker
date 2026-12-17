@@ -8,7 +8,7 @@ import { adminAudit, companyRef, directory, invalidateCompany, notifyAdmins, req
 // The permission matrix: each role's effective permissions, whether the caller may edit it, and member counts.
 export async function GET(request: NextRequest) {
   try {
-    const { user, perms, company } = await requireAdminPerm(request, ["roles.manage", "audit.view", "settings.manage"]);
+    const { user, perms, company } = await requireAdminPerm(request, ["roles.manage", "audit.view", "settings.manage"], { billingExempt: true });
     const dir = await directory(user.organizationId);
     return NextResponse.json({
       myRole: user.role, grantable: grantablePermissions(user.role, perms),
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
  */
 export async function PATCH(request: NextRequest) {
   try {
-    const { user, perms, company } = await requireAdminPerm(request, "roles.manage", { bucket: "sensitive" });
+    const { user, perms, company } = await requireAdminPerm(request, "roles.manage", { bucket: "sensitive", billingExempt: true });
     const parsed = rolePermissionsSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: zodError(parsed.error) }, { status: 400 });
     const { role, permissions } = parsed.data;

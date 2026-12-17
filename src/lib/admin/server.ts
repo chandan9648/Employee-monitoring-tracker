@@ -7,14 +7,16 @@ import { LIMITS, rateLimit, rateLimitUser } from "@/lib/monitoring/rate-limit";
 import { listOrgMembers, toMs } from "@/lib/monitoring/members";
 import { type Permission, isAdminAreaRole, resolvePermissions } from "@/lib/admin/permissions";
 import { DEFAULT_GEOFENCE, type Geofence, toGeofence } from "@/lib/geo";
+import { assertSubscriptionAccess } from "@/lib/billing/state";
 
 // ---------- company settings ----------
 export type NotificationPrefs = Record<AdminAlert, boolean>;
-export type AdminAlert = "login" | "logout" | "late" | "absent" | "idle" | "breakExceeded" | "disconnected" | "overdueTask" | "leaveRequest" | "correctionRequest" | "security";
+export type AdminAlert = "login" | "logout" | "late" | "absent" | "idle" | "breakExceeded" | "disconnected" | "overdueTask" | "leaveRequest" | "correctionRequest" | "security" | "billing";
 export const ADMIN_ALERTS: Record<AdminAlert, string> = {
   login: "Employee login", logout: "Employee logout", late: "Late arrival", absent: "Employee absence",
   idle: "Excessive idle time", breakExceeded: "Break duration exceeded", disconnected: "Disconnected / stale sessions",
-  overdueTask: "Overdue tasks", leaveRequest: "New leave requests", correctionRequest: "Attendance correction requests", security: "Security events"
+  overdueTask: "Overdue tasks", leaveRequest: "New leave requests", correctionRequest: "Attendance correction requests", security: "Security events",
+  billing: "Subscription & payments"
 };
 export type Location = { id: string; name: string; address: string };
 export type Company = {
@@ -69,8 +71,10 @@ export type AdminContext = { user: UserContext; perms: Permission[]; company: Co
  * Verifies the token, requires an admin-area role (super_admin / admin / hr) and, when given, at least one
  * of the permissions. Permissions are resolved server-side from the role and the organization's matrix —
  * never from anything the client sends.
+ * Paid features also need an active subscription (SUBSCRIPTION_REQUIRED, HTTP 402). Billing, payment recovery and
+ * account-management routes pass `billingExempt` so a lapsed company is never locked out of them.
  */
-export async function requireAdminPerm(request: NextRequest, need?: Permission | Permission[], opts: { limit?: number; bucket?: "export" | "sensitive" } = {}): Promise<AdminContext> {
+export async function requireAdminPerm(request: NextRequest, need?: Permission | Permission[], opts: { limit?: number; bucket?: "export" | "sensitive" | "billing"; billingExempt?: boolean } = {}): Promise<AdminContext> {
   const user = await requireUser(request);
   if (!isAdminAreaRole(user.role)) throw new Error("FORBIDDEN");
   rateLimit(`admin:${user.uid}`, opts.limit ?? LIMITS.admin);
@@ -79,6 +83,7 @@ export async function requireAdminPerm(request: NextRequest, need?: Permission |
   const perms = resolvePermissions(user.role, company.rolePermissions);
   const needed = need ? (Array.isArray(need) ? need : [need]) : [];
   if (needed.length && !needed.some(p => perms.includes(p))) throw new Error("FORBIDDEN");
+  if (!opts.billingExempt) await assertSubscriptionAccess(user.organizationId);
   return { user, perms, company };
 }
 export const has = (ctx: AdminContext, p: Permission) => ctx.perms.includes(p);

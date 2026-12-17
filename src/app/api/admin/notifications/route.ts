@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/monitoring/http";
 import { toMs } from "@/lib/monitoring/members";
 import { requireAdminPerm } from "@/lib/admin/server";
 import { syncAdminAlerts } from "@/lib/admin/alerts";
+import { syncBillingAlerts } from "@/lib/billing/server";
 
 const base = (org: string) => db.collection("notifications").where("organizationId", "==", org).where("audience", "==", "admins").orderBy("createdAt", "desc");
 
@@ -14,10 +15,11 @@ const base = (org: string) => db.collection("notifications").where("organization
  */
 export async function GET(request: NextRequest) {
   try {
-    const { user } = await requireAdminPerm(request, "notifications.view", { limit: 600 });
+    const { user } = await requireAdminPerm(request, "notifications.view", { limit: 600, billingExempt: true });
     const org = user.organizationId;
     const p = new URL(request.url).searchParams;
     await syncAdminAlerts(org).catch(e => console.error("alert sync failed", e));
+    await syncBillingAlerts(org).catch(e => console.error("billing alert sync failed", e));
     if (p.get("count") === "1") {
       const recent = await base(org).limit(200).select("readBy").get();
       return NextResponse.json({ unread: recent.docs.filter(d => !(d.data().readBy || []).includes(user.uid)).length });
@@ -38,7 +40,7 @@ export async function GET(request: NextRequest) {
 // Marks the latest 500 notifications read for the caller.
 export async function PATCH(request: NextRequest) {
   try {
-    const { user } = await requireAdminPerm(request, "notifications.view");
+    const { user } = await requireAdminPerm(request, "notifications.view", { billingExempt: true });
     const snap = await base(user.organizationId).limit(500).select("readBy").get();
     const todo = snap.docs.filter(d => !(d.data().readBy || []).includes(user.uid));
     for (let i = 0; i < todo.length; i += 450) {
