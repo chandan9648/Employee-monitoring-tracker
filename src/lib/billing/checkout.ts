@@ -36,7 +36,7 @@ export async function openSubscriptionCheckout(info: CheckoutInfo): Promise<Chec
     const rzp = new window.Razorpay!({
       key: info.keyId,
       subscription_id: info.subscriptionId,
-      name: info.companyName || "Work Pulse Serve",
+      name: info.companyName || "Work Pulse Analyzer",
       description: `${info.planName} plan · billed ${info.billingCycle}${info.isTrial ? " · free trial" : ""}`,
       prefill: info.prefill,
       notes: { plan: info.planName },

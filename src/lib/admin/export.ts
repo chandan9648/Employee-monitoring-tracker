@@ -111,7 +111,7 @@ export async function toPdf(r: Report) {
     const label = `Page ${i + 1} of ${pages.length}`;
     p.drawText(label, { x: W - M - font.widthOfTextAtSize(label, 7), y: 16, size: 7, font, color: rgb(0.45, 0.48, 0.55) });
   });
-  doc.setTitle(latin(r.title)); doc.setCreator("Work Pulse Serve CRM");
+  doc.setTitle(latin(r.title)); doc.setCreator("Work Pulse Analyzer CRM");
   return doc.save();
 }
 

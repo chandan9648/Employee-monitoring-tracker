@@ -59,7 +59,7 @@ export const ADMIN_SECTIONS: { title: string; items: NavItem[] }[] = [
 function Brand({ compact }: { compact?: boolean }) {
   return <Link href="/admin" className="flex items-center gap-2.5">
     <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-line"><Image src="/logo-mark.png" alt="" width={64} height={64} className="h-full w-full object-contain" priority /></span>
-    {!compact && <span className="leading-tight"><span className="block text-[15px] font-semibold">Work Pulse Serve</span><span className="block text-[11px] font-medium uppercase tracking-wider text-accent">Admin console</span></span>}
+    {!compact && <span className="leading-tight"><span className="block text-[15px] font-semibold">Work Pulse Analyzer</span><span className="block text-[11px] font-medium uppercase tracking-wider text-accent">Admin console</span></span>}
   </Link>;
 }
 

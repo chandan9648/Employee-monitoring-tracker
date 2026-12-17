@@ -30,7 +30,7 @@ export const STAFF_NAV: NavItem[] = [
 export function Brand({ compact = false }: { compact?: boolean }) {
   return <Link href="/" className="flex items-center gap-2.5">
     <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-line"><Image src="/logo-mark.png" alt="" width={64} height={64} className="h-full w-full object-contain" priority /></span>
-    <span className={`min-w-0 leading-tight ${compact ? "hidden sm:block" : ""}`}><span className="block truncate text-[15px] font-semibold">Work Pulse Serve</span><span className="block text-[11px] text-subtle">Employee monitoring</span></span>
+    <span className={`min-w-0 leading-tight ${compact ? "hidden sm:block" : ""}`}><span className="block truncate text-[15px] font-semibold">Work Pulse Analyzer</span><span className="block text-[11px] text-subtle">Employee monitoring</span></span>
   </Link>;
 }
 

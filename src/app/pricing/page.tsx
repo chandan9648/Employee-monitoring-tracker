@@ -16,7 +16,7 @@ export default function Pricing() {
   useEffect(() => { fetch("/api/billing/plans").then(r => r.ok ? r.json() : Promise.reject(new Error("Couldn’t load plans"))).then(setData).catch(e => setError(e.message)); }, []);
   return <div className="min-h-screen">
     <header className="mx-auto flex max-w-6xl items-center justify-between p-4 sm:p-6">
-      <Link href="/" className="flex items-center gap-2.5"><span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-white p-0.5 ring-1 ring-line"><Image src="/logo-mark.png" alt="" width={64} height={64} className="h-full w-full object-contain" /></span><span className="font-semibold">Work Pulse Serve</span></Link>
+      <Link href="/" className="flex items-center gap-2.5"><span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-white p-0.5 ring-1 ring-line"><Image src="/logo-mark.png" alt="" width={64} height={64} className="h-full w-full object-contain" /></span><span className="font-semibold">Work Pulse Analyzer</span></Link>
       <div className="flex items-center gap-2"><ThemeToggle /><Link href="/" className="btn btn-outline">Sign in</Link></div>
     </header>
     <main className="mx-auto max-w-6xl space-y-10 px-4 pb-16 sm:px-6">
