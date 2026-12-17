@@ -1,4 +1,5 @@
 import "server-only";
+import { tombstonedIds } from "@/lib/notifications/retention";
 import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "@/lib/firebase/admin";
@@ -122,8 +123,9 @@ export async function notifyAdmins(org: string, items: { n: AdminNotification; k
     const wanted = items.filter(i => prefs[i.n.type] !== false);
     if (!wanted.length) return;
     const keyed = wanted.filter(i => i.key);
-    const existing = keyed.length ? await db.getAll(...keyed.map(i => adminKeyRef(org, i.key!))) : [];
-    const exists = new Set(existing.filter(d => d.exists).map(d => d.id));
+    const keyRefs = keyed.map(i => adminKeyRef(org, i.key!));
+    const [existing, deleted] = keyRefs.length ? await Promise.all([db.getAll(...keyRefs), tombstonedIds(keyRefs)]) : [[], new Set<string>()];
+    const exists = new Set([...existing.filter(d => d.exists).map(d => d.id), ...deleted]); // deleted = read, then removed after 24 h
     const batch = db.batch();
     let writes = 0;
     for (const i of wanted) {

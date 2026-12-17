@@ -1,4 +1,5 @@
 import "server-only";
+import { REMINDER_MAX_AGE_MS, tombstonedIds } from "@/lib/notifications/retention";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, db } from "@/lib/firebase/admin";
 import type { UserContext } from "@/lib/monitoring/auth";
@@ -83,16 +84,17 @@ const keyedRef = (user: UserContext, key: string) => notifCol().doc(`${user.orga
 /** Adds a notification. With `key`, it is created at most once (deterministic id), so repeated checks never duplicate. */
 export async function notify(user: UserContext, n: NewNotification, key?: string) {
   if (!key) return notifCol().add(notificationDoc(user, n));
+  if ((await tombstonedIds([keyedRef(user, key)])).size) return; // read and deleted earlier: don't raise again
   await keyedRef(user, key).create(notificationDoc(user, n)).catch((e: { code?: number }) => { if (e.code !== 6) throw e; }); // 6 = ALREADY_EXISTS
 }
 /** Creates each keyed notification that doesn't exist yet: one batched read, writes only for new ones. */
 export async function notifyOnce(user: UserContext, items: { key: string; n: NewNotification }[]) {
   if (!items.length) return;
   const refs = items.map(i => keyedRef(user, i.key));
-  const existing = await db.getAll(...refs);
+  const [existing, deleted] = await Promise.all([db.getAll(...refs), tombstonedIds(refs)]);
   const batch = db.batch();
   let writes = 0;
-  existing.forEach((snap, i) => { if (!snap.exists) { batch.create(refs[i], notificationDoc(user, items[i].n)); writes++; } });
+  existing.forEach((snap, i) => { if (!snap.exists && !deleted.has(snap.id)) { batch.create(refs[i], notificationDoc(user, items[i].n)); writes++; } });
   if (writes) await batch.commit().catch((e: { code?: number }) => { if (e.code !== 6) throw e; });
 }
 
@@ -178,14 +180,16 @@ export const datesUpTo = (month: string, today: string) => monthDays(month).filt
 export async function syncNotifications(user: UserContext, settings: Settings, tasks: TaskRow[], leaves: LeaveRow[]) {
   const today = orgDateParts(new Date()).date;
   const items: { key: string; n: NewNotification }[] = [];
+  // Older items are skipped: their reminder was raised long ago and may since have been read and deleted.
+  const recent = (ms: number | null) => ms === null || Date.now() - ms < REMINDER_MAX_AGE_MS;
   for (const t of tasks) {
     if (t.status === "completed") continue;
-    items.push({ key: `task_${t.id}`, n: { type: "task", title: "New task assigned", body: `${t.title}${t.dueDate ? ` — due ${t.dueDate}` : ""}`, link: "/me/tasks" } });
+    if (recent(t.createdAt)) items.push({ key: `task_${t.id}`, n: { type: "task", title: "New task assigned", body: `${t.title}${t.dueDate ? ` — due ${t.dueDate}` : ""}`, link: "/me/tasks" } });
     if (t.dueDate && t.dueDate >= today && t.dueDate <= addDays(today, 1)) {
       items.push({ key: `deadline_${t.id}_${t.dueDate}`, n: { type: "deadline", title: t.dueDate === today ? "Task due today" : "Task due tomorrow", body: t.title, link: "/me/tasks" } });
     }
   }
-  for (const l of leaves) if (l.status === "approved" || l.status === "rejected") {
+  for (const l of leaves) if ((l.status === "approved" || l.status === "rejected") && recent(l.decidedAt)) {
     items.push({ key: `leave_${l.id}_${l.status}`, n: { type: "leave", title: `Leave ${l.status}`, body: `${l.type} leave ${l.from}${l.to !== l.from ? ` → ${l.to}` : ""}${l.decisionNote ? ` · ${l.decisionNote}` : ""}`, link: "/me/leave" } });
   }
   const yesterday = addDays(today, -1);

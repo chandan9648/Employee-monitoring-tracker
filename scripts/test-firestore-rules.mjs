@@ -22,7 +22,7 @@ const users = {
 const PATHS = [
   "organizations/org_a", "organizations/org_a/invitations/inv1", "organizations/org_a/teams/t1", "organizations/org_b/users/u1",
   "organization_registry/abc", "employees/emp_a", "attendance/org_a_emp_a_2026-12-17", "location_verifications/v1", "employee_tasks/t1",
-  "leave_requests/l1", "audit_logs/a1", "notifications/n1", "company_settings/org_a", "companies/org_a", "subscription_plans/starter",
+  "leave_requests/l1", "audit_logs/a1", "notifications/n1", "notification_tombstones/n1", "company_settings/org_a", "companies/org_a", "subscription_plans/starter",
   "company_subscriptions/sub_1", "payment_history/pay_1", "billing_events/evt_1", "trial_registry/k1", "departments/d1"
 ];
 

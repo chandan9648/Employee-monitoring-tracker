@@ -2,8 +2,9 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { db } from "@/lib/firebase/admin";
-import { requireUser } from "@/lib/monitoring/auth";
+import { adminAuth, db } from "@/lib/firebase/admin";
+import type { UserContext } from "@/lib/monitoring/auth";
+import { LIMITS, ipOf, rateLimit } from "@/lib/monitoring/rate-limit";
 import { toMs } from "@/lib/monitoring/members";
 import { type AdminContext, getCompany, notifyAdmins, requireAdminPerm } from "@/lib/admin/server";
 import type { Permission } from "@/lib/admin/permissions";
@@ -32,11 +33,21 @@ export async function requireBilling(request: NextRequest, need: Permission, opt
   return requireAdminPerm(request, need, { billingExempt: true, ...(opts.write ? { bucket: "billing" as const } : {}) });
 }
 
-/** Platform (SaaS operator) Super Admin: custom claim `platformAdmin: true`, set only with scripts/set-claims.mjs. */
-export async function requirePlatformAdmin(request: NextRequest) {
-  const user = await requireUser(request);
-  if (!user.platformAdmin) throw new Error("FORBIDDEN");
-  return user;
+/**
+ * Platform (SaaS operator) Master Admin: custom claim `platformAdmin: true`, set only by scripts (set-claims.mjs,
+ * create-master-admin.mjs). A master admin needn't belong to any organization, so organizationId may be "".
+ */
+export async function requirePlatformAdmin(request: NextRequest): Promise<UserContext> {
+  rateLimit(`ip:${ipOf(request)}`, LIMITS.ip);
+  const header = request.headers.get("authorization") || "";
+  if (!header.startsWith("Bearer ")) throw new Error("UNAUTHORIZED");
+  const decoded = await adminAuth.verifyIdToken(header.slice(7), true).catch(() => { throw new Error("UNAUTHORIZED"); });
+  if (decoded.platformAdmin !== true) throw new Error("FORBIDDEN");
+  rateLimit(`user:${decoded.uid}`, LIMITS.user);
+  return {
+    uid: decoded.uid, employeeId: String(decoded.employeeId || decoded.uid), organizationId: String(decoded.organizationId || ""), role: String(decoded.role || "platform_admin"),
+    email: decoded.email, name: typeof decoded.name === "string" ? decoded.name : undefined, platformAdmin: true
+  };
 }
 
 // ---------- plans ----------

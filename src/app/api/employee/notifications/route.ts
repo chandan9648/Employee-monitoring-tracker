@@ -6,6 +6,7 @@ import { errorResponse } from "@/lib/monitoring/http";
 import { toMs } from "@/lib/monitoring/members";
 import { orgDateParts } from "@/lib/monitoring/summary";
 import { reminderSchema, zodMessage } from "@/lib/employee/schemas";
+import { expiryFrom, pruneLoaded } from "@/lib/notifications/retention";
 import { getEmployeeSettings, listLeaves, listTasks, notify, syncNotifications } from "@/lib/employee/server";
 
 const mine = (user: UserContext) => db.collection("notifications").where("organizationId", "==", user.organizationId).where("employeeId", "==", user.employeeId);
@@ -23,7 +24,8 @@ export async function GET(request: NextRequest) {
     try {
       // Uses the (organizationId, employeeId, createdAt desc) index from firestore.indexes.json.
       const snap = await mine(user).orderBy("createdAt", "desc").limit(100).get();
-      const items = snap.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type, title: x.title, body: x.body, link: x.link || null, read: !!x.read, createdAt: toMs(x.createdAt) }; });
+      const visible = await pruneLoaded(snap.docs); // read ones are deleted 24 h after being read
+      const items = visible.map(d => { const x = d.data(); return { id: d.id, type: x.type, title: x.title, body: x.body, link: x.link || null, read: !!x.read, createdAt: toMs(x.createdAt) }; });
       return NextResponse.json({ notifications: items, unread: items.filter(n => !n.read).length });
     } catch (e) {
       const indexUrl = (e instanceof Error ? e.message : "").match(/https:\/\/console\.firebase\.google\.com\S+/)?.[0];
@@ -33,14 +35,15 @@ export async function GET(request: NextRequest) {
   } catch (e) { return errorResponse(e); }
 }
 
-// Marks every unread notification as read.
+// Marks every unread notification as read; each is deleted 24 hours later.
 export async function PATCH(request: NextRequest) {
   try {
     const user = await requireEmployee(request);
     rateLimitUser(user.uid, "employeeWrite");
     const snap = await mine(user).where("read", "==", false).limit(450).get();
     const batch = db.batch();
-    snap.docs.forEach(d => batch.update(d.ref, { read: true, readAt: new Date() }));
+    const now = Date.now();
+    snap.docs.forEach(d => batch.update(d.ref, { read: true, readAt: new Date(now), expireAt: expiryFrom(now) }));
     if (!snap.empty) await batch.commit();
     return NextResponse.json({ ok: true, updated: snap.size });
   } catch (e) { return errorResponse(e); }

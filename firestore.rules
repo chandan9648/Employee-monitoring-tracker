@@ -30,6 +30,7 @@ service cloud.firestore {
     }
     // Normalized-name registry used to block duplicate organization signups (hashed keys, no tenant data).
     match /organization_registry/{key} { allow read, write: if false; }
+    match /notification_tombstones/{id} { allow read, write: if false; }
     match /{document=**} {
       allow read, write: if false;
     }

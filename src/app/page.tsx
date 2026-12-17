@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { homeFor } from "@/components/auth/AuthGate";
+import { hasHome, landingFor } from "@/components/auth/AuthGate";
 import { PublicShell } from "@/components/public/PublicShell";
 import { FEATURES } from "@/components/public/content";
 import { Icon } from "@/components/ui/Icon";
@@ -14,8 +14,8 @@ import { useAuthClaims } from "@/lib/monitoring/useAuthClaims";
 export default function Home() {
   const { user, claims, ready } = useAuthClaims();
   const router = useRouter();
-  useEffect(() => { if (ready && user && claims?.organizationId) router.replace(homeFor(claims.role)); }, [ready, user, claims, router]);
-  if (ready && user && claims?.organizationId) return <div className="min-h-screen"><Loading label="Opening your dashboard…" /></div>;
+  useEffect(() => { if (ready && user && hasHome(claims)) router.replace(landingFor(claims)); }, [ready, user, claims, router]);
+  if (ready && user && hasHome(claims)) return <div className="min-h-screen"><Loading label="Opening your dashboard…" /></div>;
   return <PublicShell>
     <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
       <div>

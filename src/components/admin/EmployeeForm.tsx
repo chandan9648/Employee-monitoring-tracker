@@ -8,6 +8,7 @@ import { confirmDialog, toast } from "@/components/ui/feedback";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { api, useApi } from "@/lib/useApi";
 import { ROLE_LABELS } from "@/lib/admin/permissions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export type AdminEmployee = {
   uid: string; employeeId: string; email: string; name: string; phone: string; department: string; designation: string; role: string; active: boolean;
@@ -54,7 +55,9 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
     joiningDate: employee?.joiningDate || "", reportingManagerUid: employee?.reportingManagerUid || "", location: employee?.location || "", shiftId: employee?.shiftId || ""
   });
   const [photo, setPhoto] = useState<string | null | undefined>(undefined); // undefined = unchanged
-  const [inviteByEmail, setInviteByEmail] = useState(true);
+  // New accounts: set a password now by default (the email link stays available). Edits: optional new password.
+  const [inviteByEmail, setInviteByEmail] = useState(false);
+  const [confirmPw, setConfirmPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -73,7 +76,9 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError("");
-    if (!editing && !inviteByEmail && f.password.length < 8) return setError("Password must be at least 8 characters.");
+    const settingPw = editing ? f.password.length > 0 : !inviteByEmail;
+    if (settingPw && f.password.length < 8) return setError("Password must be at least 8 characters.");
+    if (settingPw && f.password !== confirmPw) return setError("Passwords do not match.");
     setBusy(true);
     const common = {
       name: f.name.trim(), department: f.department.trim(), designation: f.designation.trim(), phone: f.phone.trim(),
@@ -88,8 +93,12 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
           if (!(await confirmDialog({ title: `Change role to ${ROLE_LABEL[f.role]}?`, body: "The person is signed out everywhere and gets the new role's access when they sign in again.", confirmLabel: "Change role", tone: "danger" }))) { setBusy(false); return; }
           body.role = f.role;
         }
+        if (f.password) {
+          if (!(await confirmDialog({ title: "Set a new password?", body: `${f.name || f.email} is signed out on every device and must sign in with the new password. Share it with them securely.`, confirmLabel: "Set password", tone: "danger" }))) { setBusy(false); return; }
+          body.password = f.password;
+        }
         await api.patch(`/api/admin/employees/${employee!.uid}`, body);
-        toast.success("Employee updated", f.name);
+        toast.success("Employee updated", f.password ? `${f.name} · new password set` : f.name);
         onSaved(employee!.uid);
       } else {
         const r = await api.post("/api/admin/employees", { ...common, email: f.email.trim(), role: f.role, ...(f.joiningDate ? { joiningDate: f.joiningDate } : {}), ...(f.employeeId.trim() ? { employeeId: f.employeeId.trim() } : {}), ...(!inviteByEmail ? { password: f.password } : {}) });
@@ -148,9 +157,14 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
       </div>
       {!editing && <fieldset className="space-y-3 rounded-xl border border-line p-4">
         <legend className="px-1 text-xs font-medium text-muted">Sign-in</legend>
-        <label className="flex items-center gap-2 text-sm"><input type="radio" checked={inviteByEmail} onChange={() => setInviteByEmail(true)} />Email the employee a link to set their password <span className="text-xs text-subtle">(recommended)</span></label>
         <label className="flex items-center gap-2 text-sm"><input type="radio" checked={!inviteByEmail} onChange={() => setInviteByEmail(false)} />Set a password now</label>
-        {!inviteByEmail && <input className="input" type="password" autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={f.password} onChange={set("password")} aria-label="Password" />}
+        <label className="flex items-center gap-2 text-sm"><input type="radio" checked={inviteByEmail} onChange={() => setInviteByEmail(true)} />Email them a link to choose their own password</label>
+        {!inviteByEmail && <PasswordFields password={f.password} confirm={confirmPw} onPassword={set("password")} onConfirm={setConfirmPw} />}
+      </fieldset>}
+      {editing && employee!.uid !== me.uid && can("employees.edit") && <fieldset className="space-y-3 rounded-xl border border-line p-4">
+        <legend className="px-1 text-xs font-medium text-muted">Password</legend>
+        <p className="text-xs text-subtle">Leave empty to keep the current password. A new password signs them out on every device.</p>
+        <PasswordFields password={f.password} confirm={confirmPw} onPassword={set("password")} onConfirm={setConfirmPw} optional />
       </fieldset>}
       {error && <Alert tone="rose">{error}</Alert>}
       <div className="flex justify-end gap-2">
@@ -159,4 +173,13 @@ export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminE
       </div>
     </form>
   </Modal>;
+}
+
+function PasswordFields({ password, confirm, onPassword, onConfirm, optional }: { password: string; confirm: string; onPassword: (e: React.ChangeEvent<HTMLInputElement>) => void; onConfirm: (v: string) => void; optional?: boolean }) {
+  return <div className="grid gap-3 sm:grid-cols-2">
+    <div><label className="label" htmlFor="ef-pw">{optional ? "New password" : "Password *"}</label>
+      <PasswordInput id="ef-pw" autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={password} onChange={onPassword} required={!optional} /></div>
+    <div><label className="label" htmlFor="ef-pw2">Confirm password{optional ? "" : " *"}</label>
+      <PasswordInput id="ef-pw2" autoComplete="new-password" value={confirm} onChange={e => onConfirm(e.target.value)} required={!optional || password.length > 0} /></div>
+  </div>;
 }

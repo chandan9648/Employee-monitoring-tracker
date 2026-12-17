@@ -18,6 +18,10 @@ export function useAuth() {
 
 /** Where each role lands after sign-in. */
 export const homeFor = (role?: string) => (isAdminRole(role) ? "/admin" : "/me");
+/** Landing page after sign-in: Master Admins go to /master, everyone else to their role's home. */
+export const landingFor = (claims: Claims | null) => (claims?.platformAdmin ? "/master" : homeFor(claims?.role));
+/** Signed in with enough claims to open some area of the app. */
+export const hasHome = (claims: Claims | null) => !!(claims?.organizationId || claims?.platformAdmin);
 
 /**
  * Renders children only for a signed-in user whose role is allowed; otherwise sends them to sign-in
@@ -30,10 +34,12 @@ export function AuthGate({ area, children }: { area: "admin" | "staff"; children
   useEffect(() => {
     if (!ready) return;
     if (!user) router.replace("/login");
+    else if (!claims?.organizationId && claims?.platformAdmin) router.replace("/master");
     else if (claims?.organizationId && !allowed) router.replace(homeFor(claims.role));
   }, [ready, user, claims, allowed, router]);
 
   if (!ready || !user) return <div className="min-h-screen"><Loading /></div>;
+  if (!claims?.organizationId && claims?.platformAdmin) return <div className="min-h-screen"><Loading label="Opening Master Admin…" /></div>;
   if (!claims?.organizationId) return <div className="grid min-h-screen place-items-center p-6"><div className="card max-w-md p-6 text-sm">
     <p className="font-medium">Your account isn’t set up yet</p>
     <p className="mt-1 text-muted">It isn’t assigned to an organization. Ask your admin to add you, then sign in again.</p>

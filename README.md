@@ -120,6 +120,14 @@ Resuming an already open session (page reload) doesn't ask again; a new session 
 ## Data retention
 Detailed activity samples (`activity_batches`) older than the retention period (System Settings → Privacy & data, default 180 days) are removed by `POST /api/admin/settings/retention`. Run it from the UI, or schedule it daily (e.g. Cloud Scheduler) with header `x-cron-secret: <CRON_SECRET>`.
 
+### Notifications
+A notification is deleted from Firestore 24 hours after it is read (for admin notifications: after the first admin reads it). Marking it unread again cancels that. Unread notifications are never deleted.
+- Reading sets `expireAt`; opening the notification list deletes the caller's expired ones right away and hides them.
+- `POST /api/cron/notifications` (header `x-cron-secret: <CRON_SECRET>`, run hourly) deletes the rest across all organizations.
+- Optionally let Firestore do it with TTL policies (deletion usually happens within 24 h of `expireAt`):
+  `gcloud firestore fields ttls update expireAt --collection-group=notifications --enable-ttl` and the same for `notification_tombstones`.
+- Deleting leaves a tiny tombstone (id only, kept 90 days) in `notification_tombstones` so reminders with a fixed id (task assigned, leave decided, absences) are not raised again.
+
 ## Environment
 See `.env.example`: Firebase web config, `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` (server only — never expose), `ORG_TIMEZONE`, `NEXT_PUBLIC_RECAPTCHA_SITE_KEY`, `APP_CHECK_ENFORCE`, `CRON_SECRET`.
 
@@ -208,6 +216,8 @@ node scripts/migrate-organizations.mjs --apply  # backs up to scripts/backups/, 
 It never reassigns or deletes data. Documents without an `organizationId` (or with an unknown one) are **listed for a manual decision** — they are not silently given to any organization. Run it on staging first.
 
 ### Platform admin
+**Master Admin panel: `/master`.** Shows every company: owner, plan bought, subscription status, employee count vs limit, total paid. It also has platform totals (companies, buyers, employees, revenue, MRR), each company's full list of people, payments, plans, webhook events and the audit log. A Master Admin needn't belong to any company. Create or update the login with `MASTER_ADMIN_PASSWORD='…' node scripts/create-master-admin.mjs <email>`; platform admins land on `/master` after signing in.
+
 `node scripts/set-claims.mjs <email> --platform-admin on` → `/admin/platform` lists every organization's subscription; the company detail can **suspend / reactivate** an organization (`PATCH /api/platform/organizations/{id}`; members are refused until reactivated, nothing is deleted). Company Super Admins never get platform access.
 
 ### API (new)

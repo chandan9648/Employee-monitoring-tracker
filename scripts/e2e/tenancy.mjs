@@ -10,6 +10,7 @@ const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
 const PORT = 3123, APP = `http://127.0.0.1:${PORT}`;
 const WEBHOOK_SECRET = "e2e_webhook_secret";
+const CRON_SECRET = "e2e_cron_secret";
 if (!/^demo-/.test(PROJECT)) throw new Error("Refusing to run against a non-demo project");
 
 // ---------- start the app against the emulators ----------
@@ -21,7 +22,7 @@ const server = spawn(process.platform === "win32" ? "npx.cmd" : "npx", ["next", 
     ...process.env, NEXT_DIST_DIR: ".next-e2e", NODE_ENV: "development",
     FIREBASE_PROJECT_ID: PROJECT, FIREBASE_CLIENT_EMAIL: `e2e@${PROJECT}.iam.gserviceaccount.com`, FIREBASE_PRIVATE_KEY: privateKey,
     FIRESTORE_EMULATOR_HOST: FS, FIREBASE_AUTH_EMULATOR_HOST: AUTH, GCLOUD_PROJECT: PROJECT,
-    APP_CHECK_ENFORCE: "false", BILLING_ENFORCEMENT: "off", RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET, RAZORPAY_KEY_ID: "rzp_test_e2e", RAZORPAY_KEY_SECRET: "e2e_key_secret",
+    APP_CHECK_ENFORCE: "false", BILLING_ENFORCEMENT: "off", RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET, RAZORPAY_KEY_ID: "rzp_test_e2e", RAZORPAY_KEY_SECRET: "e2e_key_secret", CRON_SECRET,
     RESEND_API_KEY: "", EMAIL_FROM: "", APP_URL: APP, NEXT_TELEMETRY_DISABLED: "1"
   },
   stdio: ["ignore", "pipe", "pipe"]
@@ -235,6 +236,59 @@ r = await call("GET", "/api/admin/attendance?view=daily", ownerA.token);
 check("admin attendance shows the signed-in employee", r.status === 200 && JSON.stringify(r.body).includes(emp.claims.employeeId), `(got ${r.status})`);
 r = await call("GET", "/api/admin/monitoring/overview", ownerB.token);
 check("org B's monitoring shows none of org A's sessions", r.status === 200 && !JSON.stringify(r.body).includes(emp.claims.employeeId), `(got ${r.status})`);
+
+console.log("\n15. Notifications are deleted 24 hours after being read");
+const docExists = async path => (await fetch(`http://${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { headers: { Authorization: "Bearer owner" } })).status === 200;
+const listMine = async () => (await call("GET", "/api/employee/notifications", emp.token)).body?.notifications || [];
+r = await call("POST", "/api/employee/notifications", emp.token, { type: "idle", minutes: 15 });
+check("employee reminder created", ...is(r, 201));
+let idleN = (await listMine()).find(n => n.type === "idle");
+check("…and listed as unread", idleN && !idleN.read, JSON.stringify(idleN));
+r = await call("PATCH", `/api/employee/notifications/${idleN?.id}`, emp.token, { read: true });
+check("marking it read succeeds", ...is(r, 200));
+check("…and it is still there right after reading", (await listMine()).some(n => n.id === idleN?.id));
+await seedDoc(`notifications/${idleN.id}`, { expireAt: new Date(Date.now() - 1000) }); // pretend 24 h have passed
+check("after 24 h it is no longer listed", !(await listMine()).some(n => n.id === idleN.id));
+check("…and is deleted from Firestore", !(await docExists(`notifications/${idleN.id}`)));
+check("…leaving only a tombstone", await docExists(`notification_tombstones/${idleN.id}`));
+await call("POST", "/api/employee/notifications", emp.token, { type: "idle", minutes: 15 });
+check("the same keyed reminder is not raised again", !(await docExists(`notifications/${idleN.id}`)));
+r = await call("POST", "/api/employee/notifications", emp.token, { type: "break", minutes: 40, breakType: "tea" });
+const breakN = (await listMine()).find(n => n.type === "break");
+await call("PATCH", `/api/employee/notifications/${breakN?.id}`, emp.token, { read: true });
+await call("PATCH", `/api/employee/notifications/${breakN?.id}`, emp.token, { read: false });
+await seedDoc(`notifications/${breakN.id}`, { expireAt: new Date(Date.now() - 1000) });
+check("a notification marked unread again is kept", (await listMine()).some(n => n.id === breakN.id) && await docExists(`notifications/${breakN.id}`));
+await call("PATCH", "/api/employee/notifications", emp.token, {});
+await seedDoc(`notifications/${breakN.id}`, { expireAt: new Date(Date.now() - 1000) });
+r = await call("POST", "/api/cron/notifications", null, undefined, { "x-cron-secret": "wrong" });
+check("cleanup job refuses a wrong secret", r.status === 401 || r.status === 403, `(got ${r.status})`);
+r = await call("POST", "/api/cron/notifications", null, undefined, { "x-cron-secret": CRON_SECRET });
+check("cleanup job deletes expired notifications without anyone opening the list", r.status === 200 && r.body?.deleted?.notifications >= 1 && !(await docExists(`notifications/${breakN.id}`)), JSON.stringify(r.body));
+
+console.log("\n16. Master Admin panel");
+{
+  const su = await fetch(`http://${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "master@platform.test", password: PW, returnSecureToken: true }) }).then(x => x.json());
+  await fetch(`http://${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:update`, { method: "POST", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ localId: su.localId, customAttributes: JSON.stringify({ platformAdmin: true }) }) });
+  const master = await signIn("master@platform.test", PW);
+  r = await call("GET", "/api/platform/master", ownerA.token);
+  check("a company Super Admin can't open the Master Admin data (403)", ...is(r, 403));
+  r = await call("GET", "/api/platform/master", emp.token);
+  check("an employee can't open the Master Admin data (403)", ...is(r, 403));
+  r = await call("GET", "/api/platform/master", master.token);
+  const rowA = r.body?.rows?.find(x => x.organizationId === orgA);
+  check("master admin without any organization sees every company", r.status === 200 && !!rowA && r.body.rows.some(x => x.organizationId === orgB), `(got ${r.status})`);
+  check("…with org A's employee count and plan", rowA?.seatsUsed >= 3 && rowA?.planId && rowA?.members > rowA?.seatsUsed, JSON.stringify(rowA));
+  check("…and platform totals", r.body?.stats?.companies >= 2 && r.body?.stats?.employees >= rowA?.seatsUsed, JSON.stringify(r.body?.stats));
+  r = await call("GET", `/api/platform/organizations/${orgA}`, master.token);
+  check("master admin lists org A's people", r.status === 200 && r.body.members.some(m => m.email === "emp@acme.test"), `(got ${r.status})`);
+  r = await call("GET", `/api/platform/organizations/${orgA}`, ownerB.token);
+  check("…a company admin can't (403)", ...is(r, 403));
+  r = await call("GET", `/api/platform/billing/companies/${orgA}`, master.token);
+  check("master admin opens a company's billing detail", ...is(r, 200));
+  r = await call("GET", "/api/admin/me", master.token);
+  check("master admin isn't let into a company's admin APIs", r.status === 403, `(got ${r.status})`);
+}
 
 console.log("\n11-14. Billing: webhook signature, duplicates, expiry");
 const event = JSON.stringify({ event: "order.paid", payload: {}, created_at: Math.floor(Date.now() / 1000) });
