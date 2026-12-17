@@ -20,6 +20,16 @@ service cloud.firestore {
     match /billing_events/{eventId} { allow read, write: if false; }
     match /subscription_audit_logs/{id} { allow read, write: if false; }
     match /trial_registry/{key} { allow read, write: if false; }
+    // Multi-tenant organization records. organizations/{organizationId} and its subcollections (invitations with
+    // hashed secrets, teams) are written only by the server after it has checked the caller's organization and role.
+    // A client-side rule can't safely grant tenant access here because membership lives in server-set custom claims
+    // and in employees/{uid}; all reads go through the API instead.
+    match /organizations/{organizationId} {
+      allow read, write: if false;
+      match /{sub=**} { allow read, write: if false; }
+    }
+    // Normalized-name registry used to block duplicate organization signups (hashed keys, no tenant data).
+    match /organization_registry/{key} { allow read, write: if false; }
     match /{document=**} {
       allow read, write: if false;
     }

@@ -34,7 +34,7 @@ export const createEmployeeSchema = z.object({
   name: z.string().trim().min(2).max(80),
   email: z.string().trim().toLowerCase().email().max(120),
   password: z.string().min(8).max(100),
-  role: z.enum(["super_admin", "admin", "hr", "manager", "employee"]).default("employee"),
+  role: z.enum(["super_admin", "admin", "hr", "manager", "tech", "employee"]).default("employee"),
   department: z.string().trim().max(60).optional().default(""),
   designation: z.string().trim().max(60).optional().default(""),
   phone: z.string().trim().max(20).optional().default("")
@@ -47,7 +47,7 @@ export const updateEmployeeSchema = z.object({
   department: z.string().trim().max(60).optional(),
   designation: z.string().trim().max(60).optional(),
   phone: z.string().trim().max(20).optional(),
-  role: z.enum(["super_admin", "admin", "hr", "manager", "employee"]).optional(),
+  role: z.enum(["super_admin", "admin", "hr", "manager", "tech", "employee"]).optional(),
   password: z.string().min(8).max(100).optional()
 });
 

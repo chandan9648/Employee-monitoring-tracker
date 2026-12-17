@@ -28,7 +28,7 @@ test("nobody can widen their own role or a higher one", () => {
 });
 
 test("account management follows rank", () => {
-  assert.deepEqual(assignableRoles("hr"), ["manager", "employee"]);
+  assert.deepEqual(assignableRoles("hr"), ["manager", "tech", "employee"]);
   assert.ok(!assignableRoles("admin").includes("super_admin"));
   assert.equal(canManageAccount("hr", "admin"), false);
   assert.equal(canManageAccount("hr", "hr"), false);

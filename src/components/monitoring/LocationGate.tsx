@@ -77,7 +77,7 @@ function Gate() {
     return () => { cancelled = true; };
   }, [verify]);
 
-  async function leave() { await signOut(auth).catch(() => {}); router.replace("/"); }
+  async function leave() { await signOut(auth).catch(() => {}); router.replace("/login"); }
 
   const inProgress = step in ORDER && step !== "verified";
   const failed = MESSAGES[step];

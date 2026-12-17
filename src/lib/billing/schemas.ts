@@ -6,7 +6,8 @@ const cycle = z.enum(["monthly", "yearly"]);
 const rzpId = (prefix: string) => z.string().trim().min(5).max(64).regex(new RegExp(`^${prefix}_[A-Za-z0-9]+$`), `Invalid ${prefix} id`);
 
 /** Start a subscription. Price, limit and the Razorpay plan always come from server-side configuration. */
-export const subscribeSchema = z.object({ planId, billingCycle: cycle, trial: z.boolean().optional().default(false) }).strict();
+/** Paid plans are paid at checkout (no trial); the free period is the separate ₹0 plan (POST /api/billing/free-trial). */
+export const subscribeSchema = z.object({ planId, billingCycle: cycle }).strict();
 
 /** Razorpay Checkout handler response, verified on the server with the key secret. */
 export const verifySchema = z.object({

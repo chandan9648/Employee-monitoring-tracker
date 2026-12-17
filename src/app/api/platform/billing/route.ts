@@ -16,10 +16,10 @@ export async function GET(request: NextRequest) {
       paymentsCol().orderBy("paymentDate", "desc").limit(100).get(),
       eventsCol().where("processingStatus", "==", "failed").count().get()
     ]);
-    const now = Date.now(), policy = accessPolicy();
+    const now = Date.now();
     const rows = companies.docs.map(d => {
       const b = toBilling(d.id, d.data());
-      const access = evaluateAccess(b, now, policy);
+      const access = evaluateAccess(b, now, accessPolicy(b));
       return { ...b, effectiveStatus: access.effectiveStatus, accessAllowed: access.allowed, mrr: monthlyRevenue(b) };
     }).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const count = (pred: (r: (typeof rows)[number]) => boolean) => rows.filter(pred).length;
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const live = rows.filter(r => ["active", "pending", "trialing", "authenticated"].includes(r.subscriptionStatus));
     return NextResponse.json({
       stats: {
-        companies: rows.length, active: count(r => r.subscriptionStatus === "active"), trial: count(r => r.subscriptionStatus === "trialing"),
+        companies: rows.length, active: count(r => r.subscriptionStatus === "active"), trial: count(r => r.subscriptionStatus === "trialing" || (r.subscriptionStatus === "free_trial" && r.accessAllowed)),
         pending: count(r => r.subscriptionStatus === "pending"), halted: count(r => r.subscriptionStatus === "halted"),
         cancelled: count(r => r.subscriptionStatus === "cancelled"), expired: count(r => r.effectiveStatus === "expired" || r.subscriptionStatus === "completed"),
         mrr, arr: mrr * 12, failedEvents: failed.data().count

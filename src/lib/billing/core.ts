@@ -38,6 +38,16 @@ export const DEFAULT_PLANS: Record<PlanId, Pick<PlanConfig, "name" | "descriptio
     features: ["Up to 40 employees", "Everything in Growth", "Office GPS verification", "Priority support"] }
 };
 
+/**
+ * The ₹0 plan: a one-time free period (default 7 days) activated by our server, with no Razorpay subscription and no
+ * payment details. Paid plans have no trial; they are paid at checkout. One free period per company and owner.
+ */
+export const FREE_PLAN_ID = "free";
+export const FREE_PLAN = {
+  name: "Free Trial", description: "Try everything free for 7 days. No payment details needed.",
+  features: ["All features for 7 days", "Attendance, GPS & monitoring", "Tasks, leave & reports", "No card or UPI needed"]
+};
+
 export const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && (PLAN_IDS as readonly string[]).includes(v);
 export const isCycle = (v: unknown): v is BillingCycle => v === "monthly" || v === "yearly";
 export const priceOf = (p: Pick<PlanConfig, "monthlyPrice" | "yearlyPrice">, cycle: BillingCycle) => (cycle === "yearly" ? p.yearlyPrice : p.monthlyPrice);
@@ -63,10 +73,10 @@ export function planForRazorpayId(plans: PlanConfig[], razorpayPlanId: string | 
 export type RazorpayStatus = "created" | "authenticated" | "active" | "pending" | "halted" | "cancelled" | "completed" | "expired" | "paused";
 /**
  * Internal state stored on `companies/{id}.subscriptionStatus`.
- * `none` = never subscribed; `trialing` = mandate authorized, first charge scheduled at trial end;
+ * `none` = never subscribed; `free_trial` = on the ₹0 plan until trialEndsAt (no Razorpay involved); `trialing` = mandate authorized, first charge scheduled at trial end;
  * `authenticated` = mandate authorized, first charge not taken yet (non-trial).
  */
-export type SubscriptionStatus = "none" | "created" | "trialing" | "authenticated" | "active" | "pending" | "halted" | "cancelled" | "paused" | "completed" | "expired";
+export type SubscriptionStatus = "none" | "free_trial" | "created" | "trialing" | "authenticated" | "active" | "pending" | "halted" | "cancelled" | "paused" | "completed" | "expired";
 
 export function mapRazorpayStatus(status: string, opts: { isTrial: boolean; startAtMs: number | null; now: number }): SubscriptionStatus {
   switch (status) {
@@ -121,6 +131,11 @@ export function evaluateAccess(s: BillingSnapshot, now: number, policy: AccessPo
   let out: Access;
   switch (s.subscriptionStatus) {
     case "active": out = r(true, "Subscription active.", s.currentPeriodEnd); break;
+    case "free_trial":
+      out = s.trialEndsAt !== null && now < s.trialEndsAt
+        ? r(true, "Free plan.", s.trialEndsAt)
+        : r(false, "Your free 7-day plan has ended. Choose a paid plan to continue.", s.trialEndsAt, "expired");
+      break;
     case "trialing": {
       const end = s.trialEndsAt ?? s.startAt;
       out = end !== null && now < end + settle ? r(true, "Free trial.", end) : r(false, "Your trial has ended and the first payment has not been confirmed.", end);

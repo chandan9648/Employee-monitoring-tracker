@@ -5,3 +5,5 @@ out
 !.env.example
 .DS_Store
 .next-build
+scripts/backups
+.next-e2e

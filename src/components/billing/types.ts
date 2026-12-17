@@ -1,4 +1,4 @@
-import type { PublicPlan } from "@/components/billing/PricingCards";
+import type { FreePlan, PublicPlan } from "@/components/billing/PricingCards";
 
 export type BillingState = {
   companyId: string; companyName: string; ownerId: string | null; planId: string | null; subscriptionStatus: string; employeeLimit: number | null;
@@ -16,5 +16,5 @@ export type AuditRow = { id: string; companyId: string; action: string; previous
 export type BillingResp = {
   billing: BillingState; access: Access; seatsUsed: number; plan: PublicPlan | null; pendingChangePlan: PublicPlan | null;
   pendingSubscription: SubRow | null; currentSubscription: SubRow | null; subscriptions: SubRow[]; payments: PaymentRow[]; audit: AuditRow[];
-  plans: PublicPlan[]; trial: { eligible: boolean; reason: string | null; days: number }; canManage: boolean; configured: boolean; testMode: boolean;
+  plans: PublicPlan[]; trial: { eligible: boolean; reason: string | null; days: number }; freePlan: FreePlan; canManage: boolean; configured: boolean; testMode: boolean;
 };

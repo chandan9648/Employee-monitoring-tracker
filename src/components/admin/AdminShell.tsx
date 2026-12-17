@@ -28,8 +28,10 @@ export function useAdmin() {
 type NavItem = { href: string; label: string; icon: string; perm: Permission[]; exact?: boolean; platform?: boolean };
 export const ADMIN_SECTIONS: { title: string; items: NavItem[] }[] = [
   { title: "Main", items: [
+    { href: "/admin/onboarding", label: "Getting Started", icon: "rocket_launch", perm: ["billing.manage"] },
     { href: "/admin", label: "Dashboard", icon: "space_dashboard", perm: ["employees.view", "monitoring.view", "attendance.view"], exact: true },
     { href: "/admin/employees", label: "Employee Management", icon: "group", perm: ["employees.view"] },
+    { href: "/admin/invitations", label: "Users & Invitations", icon: "person_add", perm: ["employees.create"] },
     { href: "/admin/monitoring", label: "Live Monitoring", icon: "sensors", perm: ["monitoring.view"] },
     { href: "/admin/attendance", label: "Attendance Management", icon: "event_available", perm: ["attendance.view"] },
     { href: "/admin/breaks", label: "Break Management", icon: "coffee", perm: ["breaks.view"] }
@@ -38,7 +40,8 @@ export const ADMIN_SECTIONS: { title: string; items: NavItem[] }[] = [
     { href: "/admin/tasks", label: "Task Management", icon: "task_alt", perm: ["tasks.view", "tasks.assign"] },
     { href: "/admin/leaves", label: "Leave Management", icon: "beach_access", perm: ["leave.view", "leave.approve"] },
     { href: "/admin/performance", label: "Performance Analytics", icon: "insights", perm: ["performance.view"] },
-    { href: "/admin/departments", label: "Departments & Teams", icon: "corporate_fare", perm: ["departments.manage", "employees.view"] }
+    { href: "/admin/departments", label: "Departments", icon: "corporate_fare", perm: ["departments.manage", "employees.view"] },
+    { href: "/admin/teams", label: "Teams", icon: "groups", perm: ["departments.manage"] }
   ] },
   { title: "Reports", items: [
     { href: "/admin/reports", label: "Reports & Analytics", icon: "analytics", perm: ["reports.view"] },
@@ -48,6 +51,7 @@ export const ADMIN_SECTIONS: { title: string; items: NavItem[] }[] = [
     { href: "/admin/notifications", label: "Notifications", icon: "notifications", perm: ["notifications.view"] },
     { href: "/admin/roles", label: "Roles & Permissions", icon: "admin_panel_settings", perm: ["roles.manage", "audit.view", "settings.manage"] },
     { href: "/admin/audit", label: "Audit Logs", icon: "policy", perm: ["audit.view"] },
+    { href: "/admin/organization", label: "Organization Profile", icon: "domain_verification", perm: ["settings.manage"] },
     { href: "/admin/settings", label: "System Settings", icon: "settings", perm: ["settings.manage", "notifications.view"] }
   ] },
   { title: "Billing", items: [
@@ -115,6 +119,8 @@ function Frame({ children, role }: { children: React.ReactNode; role: string }) 
     const close = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
     document.addEventListener("mousedown", close); return () => document.removeEventListener("mousedown", close);
   }, []);
+  // A new organization that has never subscribed starts on the Getting Started checklist instead of an empty dashboard.
+  useEffect(() => { if (pathname === "/admin" && me.subscription.status === "none" && !me.subscription.allowed && can("billing.manage")) router.replace("/admin/onboarding"); }, [pathname, me.subscription, can, router]);
   const toggle = () => setCollapsed(c => { try { localStorage.setItem("admin-sidebar", c ? "open" : "collapsed"); } catch { /* ignore */ } return !c; });
 
   const sections = ADMIN_SECTIONS.map(s => ({ ...s, items: s.items.filter(i => (i.platform ? me.platformAdmin : i.perm.some(can))) })).filter(s => s.items.length);
@@ -128,7 +134,7 @@ function Frame({ children, role }: { children: React.ReactNode; role: string }) 
     await monitoringFetch("/api/admin/audit-logs", { event: "logout" }).catch(() => {});
     try { sessionStorage.removeItem(`admin-login-logged:${user.uid}`); } catch { /* ignore */ }
     await signOut(auth).catch(() => setSigningOut(false));
-    router.replace("/");
+    router.replace("/login");
   }
 
   const nav = (compact: boolean) => <nav className="flex h-full flex-col overflow-y-auto overflow-x-hidden p-3" aria-label="Admin">
@@ -239,7 +245,7 @@ function SubscriptionBanner() {
   const { me, can } = useAdmin();
   const pathname = usePathname();
   const s = me.subscription;
-  if (pathname.startsWith("/admin/billing") || pathname.startsWith("/admin/platform")) return null;
+  if (pathname.startsWith("/admin/billing") || pathname.startsWith("/admin/platform") || pathname.startsWith("/admin/onboarding")) return null;
   const until = s.accessUntil ? new Date(s.accessUntil).toLocaleDateString(undefined, { dateStyle: "medium" }) : null;
   const daysLeft = s.trialEndsAt ? Math.max(0, Math.ceil((s.trialEndsAt - Date.now()) / 86_400_000)) : null;
   let tone: "rose" | "amber" | "blue" | null = null, text = "";
@@ -247,6 +253,7 @@ function SubscriptionBanner() {
   else if (s.reason.includes("enforcement is off")) return null;
   else if (s.status === "pending") { tone = "amber"; text = `A recurring payment failed. Access continues${until ? ` until ${until}` : ""} while Razorpay retries.`; }
   else if (s.status === "cancelled") { tone = "amber"; text = `Your subscription is cancelled. Access continues${until ? ` until ${until}` : ""}.`; }
+  else if (s.status === "free_trial" && daysLeft !== null) { tone = "blue"; text = `Free plan: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left. Buy a paid plan before it ends to keep access.`; }
   else if (s.status === "trialing" && daysLeft !== null) { tone = "blue"; text = `Free trial: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left. The first charge happens automatically when it ends.`; }
   if (!tone) return null;
   const styles = { rose: "bg-rose-500/10 text-rose-700 dark:text-rose-300", amber: "bg-amber-500/10 text-amber-700 dark:text-amber-300", blue: "bg-blue-500/10 text-blue-700 dark:text-blue-300" }[tone];

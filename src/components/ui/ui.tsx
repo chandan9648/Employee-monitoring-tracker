@@ -54,6 +54,7 @@ export function StatCard({ icon, label, value, sub, tone = "blue" }: { icon: str
 // Status always carries an icon and a word, never colour alone.
 const STATUS: Record<string, { tone: Tone; icon: string; label: string }> = {
   active: { tone: "green", icon: "radio_button_checked", label: "Active" },
+  suspended: { tone: "rose", icon: "block", label: "Suspended" },
   idle: { tone: "amber", icon: "hourglass_empty", label: "Idle" },
   on_break: { tone: "violet", icon: "coffee", label: "On break" },
   disconnected: { tone: "amber", icon: "wifi_off", label: "Disconnected" },
@@ -88,6 +89,7 @@ const STATUS: Record<string, { tone: Tone; icon: string; label: string }> = {
   none: { tone: "slate", icon: "remove_circle_outline", label: "No subscription" },
   created: { tone: "slate", icon: "pending", label: "Awaiting authorization" },
   trialing: { tone: "blue", icon: "hourglass_top", label: "Trial" },
+  free_trial: { tone: "blue", icon: "redeem", label: "Free plan" },
   authenticated: { tone: "blue", icon: "verified", label: "Authorized" },
   halted: { tone: "rose", icon: "pause_circle", label: "Halted" },
   paused: { tone: "amber", icon: "pause", label: "Paused" },
@@ -108,7 +110,7 @@ export function StatusBadge({ status }: { status: string }) {
 export function Pill({ children, tone = "slate" }: { children: React.ReactNode; tone?: Tone }) {
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize ${TONES[tone]}`}>{children}</span>;
 }
-export const roleTone = (role: string): Tone => role === "super_admin" ? "rose" : role === "admin" ? "violet" : role === "hr" ? "blue" : role === "manager" ? "amber" : "slate";
+export const roleTone = (role: string): Tone => role === "super_admin" ? "rose" : role === "admin" ? "violet" : role === "hr" ? "blue" : role === "manager" ? "amber" : role === "tech" ? "green" : "slate";
 
 export function Avatar({ name, size = 36, src }: { name: string; size?: number; src?: string | null }) {
   // eslint-disable-next-line @next/next/no-img-element -- small data-URL photo, nothing for next/image to optimise

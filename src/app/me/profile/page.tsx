@@ -116,7 +116,7 @@ function Devices() {
       await api.del("/api/employee/sessions");
       await endSession().catch(() => {});
       await signOut(auth);
-      router.replace("/");
+      router.replace("/login");
     } catch (e) { toast.error("Couldn’t log out everywhere", e instanceof Error ? e.message : undefined); setBusy(false); }
   }
   return <Card title="Active devices" icon="devices" actions={<button onClick={() => void logoutAll()} disabled={busy} className="btn btn-outline btn-sm text-rose-600"><Icon name="logout" size={18} />{busy ? "Logging out…" : "Log out from all devices"}</button>}>

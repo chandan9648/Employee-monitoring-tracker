@@ -46,7 +46,7 @@ export type RzpSubscription = {
   has_scheduled_changes: boolean; change_scheduled_at: number | null; short_url: string | null; notes: Record<string, string> | unknown[]; created_at: number;
 };
 export type RzpPayment = { id: string; amount: number; currency: string; status: string; method?: string; invoice_id?: string | null; subscription_id?: string | null; order_id?: string | null; error_description?: string | null; created_at: number };
-export type RzpInvoice = { id: string; subscription_id?: string | null; payment_id?: string | null; amount: number; status: string };
+export type RzpInvoice = { id: string; subscription_id?: string | null; payment_id?: string | null; amount: number; status: string; short_url?: string | null; currency?: string; issued_at?: number | null; paid_at?: number | null; billing_start?: number | null; billing_end?: number | null };
 
 // ---------- plans ----------
 export const createPlan = (input: { period: "monthly" | "yearly"; name: string; amount: number; description: string; notes: Record<string, string> }) =>

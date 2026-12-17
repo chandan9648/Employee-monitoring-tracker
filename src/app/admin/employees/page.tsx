@@ -65,7 +65,7 @@ export default function EmployeesPage() {
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
         <SearchInput value={q} onChange={setQ} placeholder="Search name, email, ID, phone…" />
         <select className="input !w-auto !py-2" value={role} onChange={e => { setRole(e.target.value); setPage(1); }} aria-label="Role">
-          <option value="staff">Staff (employees & managers)</option><option value="">Everyone</option><option value="employee">Employees</option><option value="manager">Managers</option><option value="admins">Admin & HR</option>
+          <option value="staff">Staff (employees, managers & tech)</option><option value="">Everyone</option><option value="employee">Employees</option><option value="manager">Managers</option><option value="tech">Tech team</option><option value="admins">Admin & HR</option>
         </select>
         <select className="input !w-auto !py-2" value={dep} onChange={e => { setDep(e.target.value); setPage(1); }} aria-label="Department">
           <option value="">All departments</option>{d?.facets.departments.map(x => <option key={x} value={x}>{x}</option>)}<option value="__none">No department</option>

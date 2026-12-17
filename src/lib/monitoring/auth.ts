@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { adminAppCheck, adminAuth } from "@/lib/firebase/admin";
 import { LIMITS, ipOf, rateLimit } from "@/lib/monitoring/rate-limit";
 import { assertSubscriptionAccess } from "@/lib/billing/state";
+import { assertOrganizationActive } from "@/lib/organization/status";
 
 export type UserContext = {
   uid: string;
@@ -17,6 +18,8 @@ export type UserContext = {
 
 /** Staff API calls that must keep working when the subscription lapses (closing an open work session). */
 const SUBSCRIPTION_EXEMPT_PATHS = ["/api/monitoring/session/end"];
+/** Calls an owner who has not verified their email may still make (to see the verification screen state). */
+const UNVERIFIED_ALLOWED_PATHS = ["/api/admin/me"];
 
 /**
  * Verifies the Firebase ID token and derives identity from its custom claims only — never from the request body.
@@ -37,6 +40,10 @@ export async function requireUser(request: NextRequest): Promise<UserContext> {
   const organizationId = String(decoded.organizationId || "");
   if (!organizationId) throw new Error("FORBIDDEN");
   rateLimit(`user:${decoded.uid}`, LIMITS.user);
+  // Self-registered organization owners get full access only after confirming their email (claim set at signup).
+  if (decoded.verifyEmail === true && !decoded.email_verified && !UNVERIFIED_ALLOWED_PATHS.includes(request.nextUrl.pathname)) throw new Error("EMAIL_NOT_VERIFIED");
+  // A platform admin can suspend an organization; its members are then refused everywhere.
+  await assertOrganizationActive(organizationId);
   const role = String(decoded.role || "employee");
   // Staff (monitored) accounts only use paid CRM features, so their APIs are gated by the company subscription here.
   // Admin-area roles are gated in requireAdminPerm, which leaves billing and account pages reachable.
@@ -60,6 +67,6 @@ export function requireAdmin(user: UserContext) {
 /** Employee self-service routes: staff roles only (admin/HR use their own area). */
 export async function requireEmployee(request: NextRequest) {
   const user = await requireUser(request);
-  if (!["employee", "manager"].includes(user.role)) throw new Error("FORBIDDEN");
+  if (!["employee", "manager", "tech"].includes(user.role)) throw new Error("FORBIDDEN");
   return user;
 }

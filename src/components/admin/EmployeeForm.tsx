@@ -7,6 +7,7 @@ import { Alert, Avatar, Modal } from "@/components/ui/ui";
 import { confirmDialog, toast } from "@/components/ui/feedback";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { api, useApi } from "@/lib/useApi";
+import { ROLE_LABELS } from "@/lib/admin/permissions";
 
 export type AdminEmployee = {
   uid: string; employeeId: string; email: string; name: string; phone: string; department: string; designation: string; role: string; active: boolean;
@@ -38,7 +39,7 @@ export async function sendResetEmail(uid: string) {
   } catch (e) { toast.error("Couldn’t send the email", e instanceof Error ? e.message : undefined); }
 }
 
-const ROLE_LABEL: Record<string, string> = { super_admin: "Super admin", admin: "Admin", hr: "HR", manager: "Manager", employee: "Employee" };
+const ROLE_LABEL: Record<string, string> = ROLE_LABELS;
 
 /** Create or edit an employee. Only fields the caller may change are sent; the server re-checks everything. */
 export function EmployeeForm({ employee, onClose, onSaved }: { employee?: AdminEmployee; onClose: () => void; onSaved: (uid: string) => void }) {

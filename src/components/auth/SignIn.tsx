@@ -2,6 +2,7 @@
 import { FormEvent, useState } from "react";
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import Image from "next/image";
+import Link from "next/link";
 import { auth, firebaseConfigured } from "@/lib/firebase/client";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, ThemeToggle } from "@/components/ui/ui";
@@ -55,7 +56,7 @@ export function SignIn() {
       <div className="w-full max-w-sm">
         <div className="mb-8 lg:hidden"><span className="inline-flex rounded-2xl bg-white px-3 py-2 shadow-sm ring-1 ring-line"><Image src="/logo.png" alt="Work Pulse Analyzer" width={150} height={113} priority /></span></div>
         <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
-        <p className="mt-1 text-sm text-muted">Sign in with the work email your admin gave you.</p>
+        <p className="mt-1 text-sm text-muted">Sign in with your work email.</p>
         {!firebaseConfigured ? <div className="mt-6"><Alert>Configure the Firebase client values in .env.local, then restart the dev server.</Alert></div> :
           <form onSubmit={submit} className="mt-8 space-y-4">
             <div><label className="label" htmlFor="email">Work email</label>
@@ -69,7 +70,9 @@ export function SignIn() {
             {info && <Alert tone="blue">{info}</Alert>}
             <button disabled={busy} className="btn btn-primary w-full !py-2.5">{busy ? <><Icon name="progress_activity" size={18} className="animate-spin" />Signing in…</> : <>Sign in<Icon name="arrow_forward" size={18} /></>}</button>
           </form>}
-        <p className="mt-8 text-center text-xs text-subtle">Accounts are created by your administrator.</p>
+        <p className="mt-4 text-center text-sm"><Link href="/forgot-password" className="text-brand-fg hover:underline">Reset your password</Link></p>
+        <p className="mt-8 text-center text-sm text-muted">New company? <Link href="/signup" className="font-medium text-accent-fg hover:underline">Register your organization</Link></p>
+        <p className="mt-2 text-center text-xs text-subtle">Team members join through the invitation from their admin. <Link href="/" className="hover:underline">Home</Link></p>
       </div>
     </section>
   </div>;

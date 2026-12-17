@@ -8,7 +8,7 @@ import { toMs } from "@/lib/monitoring/members";
 import { type AdminContext, getCompany, notifyAdmins, requireAdminPerm } from "@/lib/admin/server";
 import type { Permission } from "@/lib/admin/permissions";
 import {
-  type BillingCycle, type PlanConfig, type PlanId, type SubscriptionStatus, DEFAULT_PLANS, PLAN_IDS, countsTowardSeats, evaluateAccess,
+  type BillingCycle, type PlanConfig, type PlanId, type SubscriptionStatus, DEFAULT_PLANS, FREE_PLAN, FREE_PLAN_ID, PLAN_IDS, isLive, countsTowardSeats, evaluateAccess,
   liveReservations, mapRazorpayStatus, planForRazorpayId, priceOf, seatCheck, toPaise
 } from "@/lib/billing/core";
 import { type RzpPayment, type RzpSubscription, createPlan, fetchInvoice, fetchSubscription, cancelSubscription } from "@/lib/billing/razorpay";
@@ -132,10 +132,10 @@ export async function seatUsage(org: string) {
  */
 export async function reserveSeat(org: string): Promise<string | null> {
   const ref = companyBillingRef(org);
-  const policy = accessPolicy();
   const result = await db.runTransaction(async tx => {
     const [comp, emps] = await Promise.all([tx.get(ref), tx.get(employeesOf(org).select("role", "active", "deleted"))]);
     const billing = toBilling(org, comp.data());
+    const policy = accessPolicy(billing);
     const now = Date.now();
     // How the subscription itself stands, before the rollout switch (BILLING_ENFORCEMENT) is applied.
     const strict = evaluateAccess(billing, now, { ...policy, enforcement: "on" });
@@ -358,15 +358,58 @@ export async function syncBillingAlerts(org: string) {
   if (Date.now() - (lastAlertRun.get(org) || 0) < 600_000) return;
   lastAlertRun.set(org, Date.now());
   const b = await getBilling(org, true);
-  if (!b.razorpaySubscriptionId) return;
   const now = Date.now(), DAY = 86_400_000;
-  const access = evaluateAccess(b, now, accessPolicy());
+  if (b.subscriptionStatus === "free_trial" && b.trialEndsAt) {
+    if (b.trialEndsAt > now && b.trialEndsAt - now <= 2 * DAY)
+      await billingNotify(org, `freeend_${b.trialEndsAt}`, "Free plan ending soon", `Your free plan ends on ${fmtDate(b.trialEndsAt)}. Choose a paid plan to keep using the CRM without interruption.`);
+    if (b.trialEndsAt <= now)
+      await billingNotify(org, `freeexpired_${b.trialEndsAt}`, "Free plan ended", "Your free 7-day plan has ended. Your data is kept; choose a paid plan to restore access.");
+  }
+  if (!b.razorpaySubscriptionId) return;
+  const access = evaluateAccess(b, now, accessPolicy(b));
   if (b.subscriptionStatus === "trialing" && b.trialEndsAt && b.trialEndsAt > now && b.trialEndsAt - now <= 2 * DAY)
     await billingNotify(org, `trialend_${b.razorpaySubscriptionId}`, "Trial ending soon", `Your free trial ends on ${fmtDate(b.trialEndsAt)}. The first charge of ${rupees(b.planAmount)} happens then automatically.`);
   if (b.subscriptionStatus === "active" && !b.cancelAtCycleEnd && b.nextChargeAt && b.nextChargeAt > now && b.nextChargeAt - now <= 3 * DAY)
     await billingNotify(org, `renew_${b.razorpaySubscriptionId}_${b.nextChargeAt}`, "Renewal approaching", `Your subscription renews on ${fmtDate(b.nextChargeAt)} for ${rupees(b.planAmount)}.`);
   if (access.effectiveStatus === "expired" && b.subscriptionStatus === "cancelled")
     await billingNotify(org, `expired_${b.razorpaySubscriptionId}`, "Subscription expired", "Your paid period has ended. Your data is kept; subscribe again to restore access.");
+}
+
+// ---------- free plan (₹0, no Razorpay) ----------
+/** Employee limit while on the free plan (default 5, BILLING_FREE_EMPLOYEE_LIMIT). */
+export const freeEmployeeLimit = () => Math.min(1000, Math.max(1, Number(process.env.BILLING_FREE_EMPLOYEE_LIMIT) || 5));
+/** The ₹0 plan as shown on pricing pages. */
+export const freePlan = () => ({ planId: FREE_PLAN_ID, ...FREE_PLAN, monthlyPrice: 0, yearlyPrice: 0, employeeLimit: freeEmployeeLimit(), days: trialDays(), isActive: trialEnabled() });
+
+/**
+ * Starts the free plan: no payment, no Razorpay. Allowed once per company and per owner (same rules as trials), only
+ * when the company has never had a paid subscription. Runs in a transaction so a double click can't start it twice.
+ */
+export async function startFreePlan(org: string, user: { uid: string; email?: string }) {
+  const billing = await getBilling(org, true);
+  const t = await trialEligibility(org, user.email, billing);
+  if (!t.eligible) throw new Error(`CONFLICT: ${t.reason}`);
+  const seats = await seatUsage(org);
+  if (seats > freeEmployeeLimit()) throw new Error(`BAD_REQUEST: You have ${seats} active employees; the free plan allows ${freeEmployeeLimit()}. Choose a paid plan instead.`);
+  const now = Date.now(), end = now + trialDays() * 86_400_000;
+  const key = ownerKey(user.email);
+  await db.runTransaction(async tx => {
+    const ref = companyBillingRef(org);
+    const cur = toBilling(org, (await tx.get(ref)).data());
+    const reg = key ? await tx.get(trialRegistryRef(key)) : null;
+    if (cur.trialUsed || cur.razorpaySubscriptionId || isLive(cur.subscriptionStatus)) throw new Error("CONFLICT: This company has already used its free plan or has a subscription.");
+    if (reg?.exists && reg.data()?.companyId !== org) throw new Error("CONFLICT: A free plan was already used with this account.");
+    tx.set(ref, {
+      companyId: org, subscriptionStatus: "free_trial", planId: FREE_PLAN_ID, billingCycle: null, planAmount: 0, employeeLimit: freeEmployeeLimit(),
+      trialEndsAt: Timestamp.fromMillis(end), trialUsed: true, currentPeriodStart: Timestamp.fromMillis(now), currentPeriodEnd: Timestamp.fromMillis(end),
+      nextChargeAt: null, cancelAtCycleEnd: false, pendingSince: null, updatedAt: FieldValue.serverTimestamp(), ...(cur.ownerId ? {} : { ownerId: user.uid })
+    }, { merge: true });
+    if (key) tx.set(trialRegistryRef(key), { companyId: org, usedAt: FieldValue.serverTimestamp(), kind: "free_plan" }, { merge: true });
+  });
+  invalidateBilling(org);
+  await billingAudit({ companyId: org, action: "free_plan_started", previousPlan: billing.planId, newPlan: FREE_PLAN_ID, performedBy: user.uid, details: { endsAt: end } });
+  await billingNotify(org, `freestart_${org}`, "Free plan started", `Your free plan runs until ${fmtDate(end)}. Choose a paid plan before then to keep access.`);
+  return { trialEndsAt: end };
 }
 
 // ---------- trial eligibility ----------
@@ -376,13 +419,13 @@ export const trialEnabled = () => process.env.BILLING_TRIAL_ENABLED !== "false";
 export const ownerKey = (email: string | undefined) => (email ? createHash("sha256").update(email.trim().toLowerCase()).digest("hex") : null);
 export const trialRegistryRef = (key: string) => db.collection("trial_registry").doc(key);
 export async function trialEligibility(org: string, email: string | undefined, billing: { trialUsed: boolean; razorpaySubscriptionId: string | null }) {
-  if (!trialEnabled()) return { eligible: false, reason: "Free trials are not offered right now." };
-  if (billing.trialUsed) return { eligible: false, reason: "This company has already used its free trial." };
-  if (billing.razorpaySubscriptionId) return { eligible: false, reason: "Free trials are only for companies that haven't subscribed before." };
+  if (!trialEnabled()) return { eligible: false, reason: "The free plan is not offered right now." };
+  if (billing.trialUsed) return { eligible: false, reason: "This company has already used its free 7-day plan." };
+  if (billing.razorpaySubscriptionId) return { eligible: false, reason: "The free plan is only for companies that haven't subscribed before." };
   const key = ownerKey(email);
   if (key) {
     const reg = await trialRegistryRef(key).get();
-    if (reg.exists && reg.data()?.companyId !== org) return { eligible: false, reason: "A free trial was already used with this account." };
+    if (reg.exists && reg.data()?.companyId !== org) return { eligible: false, reason: "A free plan was already used with this account." };
   }
   return { eligible: true, reason: null as string | null };
 }

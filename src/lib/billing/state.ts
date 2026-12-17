@@ -37,11 +37,13 @@ export type CompanyBilling = {
   cancelAtCycleEnd: boolean;
   pendingChange: PendingChange | null;
   lastPaymentFailedAt: number | null;
+  /** Organizations created through self-service signup are always billed, whatever BILLING_ENFORCEMENT says. */
+  billingEnforced: boolean;
   createdAt: number | null;
   updatedAt: number | null;
 };
 
-const STATUSES: SubscriptionStatus[] = ["none", "created", "trialing", "authenticated", "active", "pending", "halted", "cancelled", "paused", "completed", "expired"];
+const STATUSES: SubscriptionStatus[] = ["none", "free_trial", "created", "trialing", "authenticated", "active", "pending", "halted", "cancelled", "paused", "completed", "expired"];
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 const numOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -55,7 +57,7 @@ export function toBilling(id: string, raw: FirebaseFirestore.DocumentData = {}):
     currentPeriodStart: toMs(raw.currentPeriodStart), currentPeriodEnd: toMs(raw.currentPeriodEnd), nextChargeAt: toMs(raw.nextChargeAt), startAt: toMs(raw.startAt),
     trialEndsAt: toMs(raw.trialEndsAt), trialUsed: raw.trialUsed === true, pendingSince: toMs(raw.pendingSince), cancelAtCycleEnd: raw.cancelAtCycleEnd === true,
     pendingChange: pc && typeof pc.planId === "string" && isCycle(pc.billingCycle) ? { planId: pc.planId, billingCycle: pc.billingCycle, effectiveAt: toMs(pc.effectiveAt), requestedAt: toMs(pc.requestedAt) } : null,
-    lastPaymentFailedAt: toMs(raw.lastPaymentFailedAt), createdAt: toMs(raw.createdAt), updatedAt: toMs(raw.updatedAt)
+    lastPaymentFailedAt: toMs(raw.lastPaymentFailedAt), billingEnforced: raw.billingEnforced === true, createdAt: toMs(raw.createdAt), updatedAt: toMs(raw.updatedAt)
   };
 }
 
@@ -71,11 +73,14 @@ export async function getBilling(org: string, fresh = false): Promise<CompanyBil
 }
 export const invalidateBilling = (org: string) => cache.delete(org);
 
-/** Access policy from env (server-only). Defaults keep existing companies working until enforcement is switched on. */
-export function accessPolicy(): AccessPolicy {
+/**
+ * Access policy from env (server-only). Defaults keep existing companies working until enforcement is switched on;
+ * a company flagged billingEnforced (every self-registered organization) is always enforced.
+ */
+export function accessPolicy(billing?: { billingEnforced?: boolean }): AccessPolicy {
   const n = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : d);
   return {
-    enforcement: process.env.BILLING_ENFORCEMENT === "on" ? "on" : "off",
+    enforcement: process.env.BILLING_ENFORCEMENT === "on" || billing?.billingEnforced ? "on" : "off",
     pendingGraceDays: n(process.env.BILLING_PENDING_GRACE_DAYS, DEFAULT_POLICY.pendingGraceDays),
     pausedAccess: process.env.BILLING_PAUSED_ACCESS === "full" ? "full" : "restricted",
     chargeSettlementHours: DEFAULT_POLICY.chargeSettlementHours
@@ -84,7 +89,7 @@ export function accessPolicy(): AccessPolicy {
 
 export async function subscriptionAccess(org: string): Promise<{ billing: CompanyBilling; access: Access }> {
   const billing = await getBilling(org);
-  return { billing, access: evaluateAccess(billing, Date.now(), accessPolicy()) };
+  return { billing, access: evaluateAccess(billing, Date.now(), accessPolicy(billing)) };
 }
 
 /**

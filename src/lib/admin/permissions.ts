@@ -1,14 +1,16 @@
 // Role-based access control. Pure (no Firebase) so it can be unit-tested with `node --test`.
 // Effective permissions = role defaults, overridden per organization in company_settings/{org}.rolePermissions.
 
-export const ROLES = ["super_admin", "admin", "hr", "manager", "employee"] as const;
+export const ROLES = ["super_admin", "admin", "hr", "manager", "tech", "employee"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Roles that use the admin area. Managers and employees use the employee self-service panel. */
 export const ADMIN_AREA_ROLES: Role[] = ["super_admin", "admin", "hr"];
 export const isAdminAreaRole = (role: string) => (ADMIN_AREA_ROLES as string[]).includes(role);
 
-const RANK: Record<Role, number> = { super_admin: 4, admin: 3, hr: 2, manager: 1, employee: 0 };
+const RANK: Record<Role, number> = { super_admin: 4, admin: 3, hr: 2, manager: 1, tech: 1, employee: 0 };
+/** Staff-panel roles that can lead a team (see their team members, assign tasks to them). */
+export const TEAM_LEAD_ROLES: Role[] = ["manager", "tech"];
 export const roleRank = (role: string) => RANK[role as Role] ?? 0;
 
 export const PERMISSIONS = {
@@ -54,6 +56,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   hr: ["employees.view", "employees.create", "employees.edit", "monitoring.view", "attendance.view", "attendance.approve", "breaks.view",
     "tasks.view", "tasks.assign", "leave.view", "leave.approve", "performance.view", "reports.view", "reports.export", "notifications.view"],
   manager: [],
+  tech: [],
   employee: []
 };
 
@@ -90,8 +93,8 @@ export function grantablePermissions(actorRole: string, actorPerms: Permission[]
 /** Roles `actor` may give to someone. super_admin: any; admin: hr and below; hr: manager and employee. */
 export function assignableRoles(actorRole: string): Role[] {
   if (actorRole === "super_admin") return [...ROLES];
-  if (actorRole === "admin") return ["hr", "manager", "employee"];
-  if (actorRole === "hr") return ["manager", "employee"];
+  if (actorRole === "admin") return ["hr", "manager", "tech", "employee"];
+  if (actorRole === "hr") return ["manager", "tech", "employee"];
   return [];
 }
 
@@ -103,3 +106,5 @@ export function canManageAccount(actorRole: string, targetRole: string) {
   if (actorRole === "super_admin") return true;
   return roleRank(actorRole) > roleRank(targetRole);
 }
+
+export const ROLE_LABELS: Record<string, string> = { super_admin: "Super admin", admin: "Admin", hr: "HR", manager: "Manager", tech: "Tech", employee: "Employee" };

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, Card, Empty, ErrorBox, Field, Modal, PageHeader, StatCard, StatusBadge } from "@/components/ui/ui";
-import { PageSkeleton, Skeleton, toast } from "@/components/ui/feedback";
+import { PageSkeleton, Skeleton, confirmDialog, toast } from "@/components/ui/feedback";
 import { HBars, SearchInput, TableWrap, Tabs, usePaged, Pagination } from "@/components/admin/kit";
 import { useAdmin } from "@/components/admin/AdminShell";
 import type { Access, AuditRow, BillingState, PaymentRow, SubRow } from "@/components/billing/types";
@@ -68,7 +68,7 @@ function Companies({ rows }: { rows: CompanyRow[] }) {
   const pg = usePaged(list, 25);
   return <Card bodyClass="p-0" title="Companies" icon="apartment" actions={<>
     <SearchInput value={q} onChange={setQ} placeholder="Company, ID or subscription…" />
-    <select className="input !w-auto !py-2" value={status} onChange={e => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{["active", "trialing", "pending", "halted", "cancelled", "expired", "paused", "none", "created"].map(s => <option key={s} value={s}>{s}</option>)}</select>
+    <select className="input !w-auto !py-2" value={status} onChange={e => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{["active", "trialing", "free_trial", "pending", "halted", "cancelled", "expired", "paused", "none", "created"].map(s => <option key={s} value={s}>{s}</option>)}</select>
   </>}>
     {!list.length ? <Empty icon="apartment" title="No companies match" /> : <TableWrap><table className="table">
       <thead><tr><th>Company</th><th>Plan</th><th>Status</th><th>Limit</th><th>MRR</th><th>Period end</th><th /></tr></thead>
@@ -84,7 +84,13 @@ function Companies({ rows }: { rows: CompanyRow[] }) {
 }
 
 function CompanyModal({ id, onClose }: { id: string; onClose: () => void }) {
-  const r = useApi<{ billing: BillingState; access: Access; seatsUsed: number; subscriptions: SubRow[]; payments: PaymentRow[]; audit: AuditRow[] }>(`/api/platform/billing/companies/${encodeURIComponent(id)}`);
+  const r = useApi<{ billing: BillingState; access: Access; seatsUsed: number; organization: { status: string; createdAt: number | null }; subscriptions: SubRow[]; payments: PaymentRow[]; audit: AuditRow[] }>(`/api/platform/billing/companies/${encodeURIComponent(id)}`);
+  const { me } = useAdmin();
+  async function setStatus(status: "active" | "suspended") {
+    if (!(await confirmDialog({ title: status === "suspended" ? "Suspend this organization?" : "Reactivate this organization?", body: status === "suspended" ? "All its members are signed out of every API until reactivated. No data is deleted." : "Its members can use the app again (subject to their subscription).", confirmLabel: status === "suspended" ? "Suspend" : "Reactivate", tone: status === "suspended" ? "danger" : undefined }))) return;
+    try { await api.patch(`/api/platform/organizations/${encodeURIComponent(id)}`, { status }); toast.success(status === "suspended" ? "Organization suspended" : "Organization reactivated"); void r.reload(); }
+    catch (e) { toast.error("Couldn’t change status", e instanceof Error ? e.message : undefined); }
+  }
   return <Modal title={r.data?.billing.companyName || id} onClose={onClose} wide>
     {r.error ? <ErrorBox {...r.error} /> : !r.data ? <Skeleton className="h-64 w-full" /> : <div className="space-y-5">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -97,6 +103,7 @@ function CompanyModal({ id, onClose }: { id: string; onClose: () => void }) {
         <Field label="Subscription" value={<span className="break-all font-mono text-xs">{r.data.billing.razorpaySubscriptionId || "—"}</span>} />
         <Field label="Customer" value={<span className="break-all font-mono text-xs">{r.data.billing.razorpayCustomerId || "—"}</span>} />
         <Field label="Access" value={r.data.access.reason} />
+        <Field label="Organization" value={<span className="flex items-center gap-2"><StatusBadge status={r.data.organization.status} />{id !== me.organizationId && <button className="btn btn-ghost btn-sm" onClick={() => void setStatus(r.data!.organization.status === "suspended" ? "active" : "suspended")}>{r.data.organization.status === "suspended" ? "Reactivate" : "Suspend"}</button>}</span>} />
       </dl>
       <div><p className="mb-1 text-xs font-medium text-subtle">Subscriptions</p><TableWrap><table className="table"><thead><tr><th>ID</th><th>Plan</th><th>Status</th><th>Created</th></tr></thead>
         <tbody>{r.data.subscriptions.map(s => <tr key={s.id}><td className="font-mono text-xs">{s.id}</td><td>{s.planId} · {s.billingCycle}{s.isTrial ? " · trial" : ""}</td><td><StatusBadge status={s.status} /></td><td className="text-xs">{fmtDT(s.createdAt)}</td></tr>)}</tbody></table></TableWrap></div>

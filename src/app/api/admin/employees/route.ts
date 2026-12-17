@@ -7,9 +7,10 @@ import { errorResponse } from "@/lib/monitoring/http";
 import { getShifts } from "@/lib/employee/server";
 import { assignableRoles, isAdminAreaRole } from "@/lib/admin/permissions";
 import { employeeCreateSchema, zodError } from "@/lib/admin/schemas";
-import { type DirEmployee, adminAudit, companyRef, directory, has, invalidateCompany, invalidateDirectory, must, requireAdminPerm } from "@/lib/admin/server";
+import { type DirEmployee, adminAudit, directory, has, invalidateDirectory, must, requireAdminPerm } from "@/lib/admin/server";
 import { countsTowardSeats } from "@/lib/billing/core";
 import { releaseSeat, reserveSeat } from "@/lib/billing/server";
+import { allocateEmployeeId } from "@/lib/organization/server";
 
 const SORTS: Record<string, (a: DirEmployee, b: DirEmployee) => number> = {
   name: (a, b) => (a.name || a.email).localeCompare(b.name || b.email),
@@ -60,21 +61,6 @@ export async function GET(request: NextRequest) {
   } catch (e) { return errorResponse(e); }
 }
 
-/** Next sequential employee ID (EMP0001…), unique within the organization. */
-async function nextEmployeeId(org: string, taken: Set<string>) {
-  const ref = companyRef(org);
-  for (let tries = 0; tries < 50; tries++) {
-    const seq = await db.runTransaction(async tx => {
-      const n = ((await tx.get(ref)).data()?.employeeSeq || 0) + 1;
-      tx.set(ref, { employeeSeq: n }, { merge: true });
-      return n;
-    });
-    const code = `EMP${String(seq).padStart(4, "0")}`;
-    if (!taken.has(code)) { invalidateCompany(org); return code; }
-  }
-  throw new Error("CONFLICT: Could not generate an employee ID");
-}
-
 // Creates the Firebase Authentication account, sets role/organization claims and the profile document.
 export async function POST(request: NextRequest) {
   try {
@@ -100,7 +86,7 @@ export async function POST(request: NextRequest) {
     // Employee limit of the company's plan, enforced server-side. The seat is reserved in a transaction so parallel
     // requests can't both take the last one; it is released once the account document exists (and then counts itself).
     const seat = countsTowardSeats({ role: d.role }) ? await reserveSeat(org) : null;
-    const employeeId = d.employeeId || await nextEmployeeId(org, taken);
+    const employeeId = d.employeeId || await allocateEmployeeId(org, taken);
     let created: UserRecord;
     try {
       try {

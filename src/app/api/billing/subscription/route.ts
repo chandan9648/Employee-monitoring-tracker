@@ -9,7 +9,7 @@ import { cancelSubscription, createSubscription, isTestMode, razorpayConfigured,
 import { accessPolicy, companyBillingRef, getBilling, invalidateBilling } from "@/lib/billing/state";
 import {
   billingAudit, billingAuditCol, companyName, ensureRazorpayPlan, getPlan, getPlans, ownerKey, paymentsCol, publicPlan, requireBilling,
-  seatUsage, subsCol, toAuditRow, toPaymentRow, toSubRow, trialDays, trialEligibility
+  freePlan, seatUsage, subsCol, toAuditRow, toPaymentRow, toSubRow, trialDays, trialEligibility
 } from "@/lib/billing/server";
 
 /** Subscription & Billing overview for the caller's company. */
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
       subsCol().where("companyId", "==", org).orderBy("createdAt", "desc").limit(20).get(),
       billingAuditCol().where("companyId", "==", org).orderBy("timestamp", "desc").limit(30).get()
     ]);
-    const access = evaluateAccess(billing, Date.now(), accessPolicy());
+    const access = evaluateAccess(billing, Date.now(), accessPolicy(billing));
     const plan = plans.find(p => p.planId === billing.planId) || null;
     const subRows = subs.docs.map(toSubRow);
     const trial = await trialEligibility(org, ctx.user.email, billing);
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       pendingSubscription: subRows.find(s => s.id === billing.pendingSubscriptionId) || null,
       currentSubscription: subRows.find(s => s.id === billing.razorpaySubscriptionId) || null,
       subscriptions: subRows, payments: payments.docs.map(toPaymentRow), audit: audit.docs.map(toAuditRow),
-      plans: plans.map(publicPlan), trial: { ...trial, days: trialDays() },
+      plans: plans.map(publicPlan), trial: { ...trial, days: trialDays() }, freePlan: freePlan(),
       canManage: ctx.perms.includes("billing.manage"), configured: razorpayConfigured(), testMode: isTestMode()
     });
   } catch (e) { return errorResponse(e); }
@@ -60,17 +60,12 @@ export async function POST(request: NextRequest) {
     const seats = await seatUsage(org);
     if (seats > plan.employeeLimit) throw new Error(`BAD_REQUEST: You have ${seats} active employees but the ${plan.name} plan allows ${plan.employeeLimit}. Choose a bigger plan or deactivate employees first.`);
 
-    let isTrial = false;
-    if (d.trial) {
-      const t = await trialEligibility(org, user.email, billing);
-      if (!t.eligible) throw new Error(`BAD_REQUEST: ${t.reason}`);
-      isTrial = true;
-    }
+    // Paid plans are charged at checkout. The free period is the separate ₹0 plan, never a delayed first charge.
+    const isTrial = false;
     const now = Date.now();
-    // Trial: the mandate is authorized now and the first charge happens when the trial ends.
     // Cancelled but paid up: the replacement starts when the paid period ends, so nobody pays twice for the same days.
     const paidThrough = billing.subscriptionStatus === "cancelled" && billing.currentPeriodEnd && billing.currentPeriodEnd > now + 120_000 ? billing.currentPeriodEnd : null;
-    const startAtMs = isTrial ? now + trialDays() * 86_400_000 : paidThrough;
+    const startAtMs = paidThrough;
 
     // Reuse an unfinished checkout for the same choice; otherwise cancel it so it can't be authorized later.
     if (billing.pendingSubscriptionId) {

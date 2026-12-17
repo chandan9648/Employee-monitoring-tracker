@@ -17,6 +17,9 @@ export function errorResponse(error: unknown) {
   // Subscription guard (paid features) and employee-limit enforcement.
   if (message.startsWith("SUBSCRIPTION_REQUIRED: ")) return NextResponse.json({ error: message.slice(23), code: "SUBSCRIPTION_INACTIVE" }, { status: 402 });
   if (message.startsWith("SEAT_LIMIT: ")) return NextResponse.json({ error: message.slice(12), code: "EMPLOYEE_LIMIT_REACHED" }, { status: 403 });
+  // Organization owner who signed up but has not confirmed their email address yet.
+  if (message === "EMAIL_NOT_VERIFIED") return NextResponse.json({ error: "Verify your email address to continue.", code: "EMAIL_NOT_VERIFIED" }, { status: 403 });
+  if (message === "ORGANIZATION_SUSPENDED") return NextResponse.json({ error: "This organization is suspended. Contact support.", code: "ORGANIZATION_SUSPENDED" }, { status: 403 });
   if (message === "BILLING_NOT_CONFIGURED") return NextResponse.json({ error: "Payments are not configured on the server yet (Razorpay keys missing)." }, { status: 503 });
   // Razorpay API errors (descriptions are safe to show; they never contain keys).
   if (error instanceof Error && error.name === "RazorpayError") {

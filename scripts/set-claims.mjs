@@ -18,9 +18,9 @@ for (const line of readFileSync(new URL("../.env.local", import.meta.url), "utf8
 
 const [email, role, organizationId, employeeId] = process.argv.slice(2);
 const platformMode = role === "--platform-admin";
-const ROLES = ["super_admin", "admin", "hr", "manager", "employee"];
+const ROLES = ["super_admin", "admin", "hr", "manager", "tech", "employee"];
 if (!email || (!platformMode && (!ROLES.includes(role) || !organizationId)) || (platformMode && organizationId && !["on", "off"].includes(organizationId))) {
-  console.error("Usage: node scripts/set-claims.mjs <email> <super_admin|admin|hr|manager|employee> <organizationId> [employeeId]");
+  console.error("Usage: node scripts/set-claims.mjs <email> <super_admin|admin|hr|manager|tech|employee> <organizationId> [employeeId]");
   console.error("       node scripts/set-claims.mjs <email> --platform-admin [on|off]");
   process.exit(1);
 }

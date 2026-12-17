@@ -1,10 +1,11 @@
-# CRM Employee Monitoring (Next.js + Firebase)
+# Work Pulse Analyzer (Next.js + Firebase)
 
-Enterprise-oriented CRM-only employee activity monitoring starter.
+Multi-tenant SaaS employee monitoring CRM: every company registers its own isolated organization workspace.
 
 ## Included
 - Next.js App Router, TypeScript, Tailwind CSS v4.
 - Firebase client authentication and Firebase Admin token verification.
+- Multi-tenant organizations: public signup, Super Admin owner, invitations, teams, Manager/Tech team views — see *Multi-tenant organizations*.
 - Company-based SaaS subscriptions with Razorpay (plans, trial, Checkout, webhooks, employee limits, platform console) — see *Subscriptions & billing*.
 - Session start, heartbeat, activity batch and session end API routes.
 - Browser-only activity counts: mouse clicks, double clicks, keyboard interaction counts and scroll events.
@@ -17,7 +18,7 @@ Enterprise-oriented CRM-only employee activity monitoring starter.
 This is a starter implementation, not a certified workforce surveillance product. Notify employees, obtain appropriate acknowledgement, publish a monitoring policy, set retention periods and restrict access. Do not use click counts as a standalone productivity score. Browser monitoring cannot reliably detect exact OS logout, computer sleep or browser-close time; missing heartbeats are treated as a connection gap and reconciled as such.
 
 The demo authorization expects custom Firebase claims:
-- `role`: `super_admin`, `admin`, `hr`, `manager`, or `employee`
+- `role`: `super_admin`, `admin`, `hr`, `manager`, `tech`, or `employee`
 - `organizationId`: tenant identifier
 - `employeeId`: employee identifier (optional fallback to Firebase UID)
 
@@ -52,8 +53,8 @@ firebase deploy --only firestore:rules,firestore:indexes
 All composite indexes are in `firestore.indexes.json` (sessions, activity batches, summaries and attendance by org + date, audit logs by org/category/actor + time, admin notifications). If one is missing, the page shows a "create index" link; open it, wait 1–2 minutes, reload.
 
 ## Pages
-- `/` sign-in (redirects to the right area after sign-in)
-- **Employee self-service panel** (roles `employee`, `manager`), in sidebar order:
+- Public: `/` landing, `/features`, `/pricing`, `/login`, `/signup`, `/forgot-password`, `/invite`, `/terms`, `/privacy`
+- **Employee self-service panel** (roles `employee`, `manager`, `tech`; `/me/team` for Manager/Tech team leads), in sidebar order:
   `/me` Dashboard · `/me/attendance` · `/me/activity` · `/me/hours` · `/me/breaks` · `/me/tasks` · `/me/leave` · `/me/performance` · `/me/notifications` · `/me/profile` · `/me/support`
 - **Admin console** (roles `super_admin`, `admin`, `hr`; each menu item is shown only with its permission):
   - MAIN: `/admin` Dashboard · `/admin/employees` Employee Management (+ `/admin/employees/[uid]` profile with attendance calendar, activity timeline, sessions, leave) · `/admin/monitoring` Live Monitoring · `/admin/attendance` Attendance Management (daily, monthly matrix, corrections, reports) · `/admin/breaks` Break Management
@@ -89,7 +90,8 @@ Daily totals are kept in `activity_summaries` (one doc per employee per day, buc
 | `super_admin` | admin console | everything |
 | `admin` | admin console | everything (a Super Admin can narrow it) |
 | `hr` | admin console | employees, attendance, breaks, leave, tasks, reports (an Admin or Super Admin can change it) |
-| `manager`, `employee` | employee panel | own data only |
+| `manager`, `tech` | employee panel | own data + My Team for teams they lead |
+| `employee` | employee panel | own data only |
 
 Per-organization overrides live in `company_settings/{org}.rolePermissions` and are edited on Roles & Permissions. Rules enforced on the server: only roles strictly below your own can be edited, and only accounts strictly below your own can be created, edited, reset, deactivated or deleted (Super Admin manages admins); you can only grant permissions you hold; nobody can change their own role or permissions; leave can't be self-approved. Role changes revoke the user's tokens so they take effect on the next request.
 
@@ -127,11 +129,13 @@ npm run typecheck   # tsc --noEmit
 npx eslint src
 npm test            # node --test (attendance / leave / performance / RBAC rules)
 NEXT_DIST_DIR=.next-build npm run build   # production build next to a running dev server
+npm run test:rules  # Firestore rules (emulator)
+npm run test:e2e    # multi-tenant end-to-end (emulators + Next.js)
 ```
-Firestore emulator tests are not included (they need Java + firebase-tools).
+The emulator suites need Java and firebase-tools.
 
 ## First Super Admin
-Claims can't be set from the Firebase Console. Bootstrap the first account with:
+New companies register themselves at `/signup` (the registering person becomes Super Admin). For an organization that existed before signup, claims can't be set from the Firebase Console; bootstrap its first account with:
 
 ```bash
 node scripts/set-claims.mjs <email> super_admin <organizationId>
@@ -139,7 +143,103 @@ node scripts/set-claims.mjs <email> super_admin <organizationId>
 
 The user signs out and in again. Everyone else is added from Employee Management → "Add employee" (generated employee ID, invite email or initial password). Accounts created elsewhere appear after "Sync accounts".
 
+## Multi-tenant organizations
+
+Every company is an **organization** with an immutable, random ID (`org_` + 20 chars). One Firebase project serves all of them; isolation is enforced on the server for every request.
+
+### How a company registers
+1. `/signup` (public): organization name, owner's full name, official email, mobile, password (8+ chars with upper, lower, digit, symbol), terms acceptance; optional website, industry, address, size.
+2. `POST /api/organizations/signup` (rate-limited 5/hour per IP) validates the form and:
+   - reserves the **normalized** name in `organization_registry/{sha256}` inside a transaction (case, punctuation and "Pvt Ltd / Private Limited / LLP…" ignored) — duplicate names and duplicate emails get `409`;
+   - creates the Firebase Auth user and sets claims `{ organizationId, role: "super_admin", employeeId: "EMP0001", verifyEmail: true }`;
+   - writes in one batch `organizations/{id}`, `company_settings/{id}`, `companies/{id}` (billing, `billingEnforced: true`), the owner's `employees/{uid}` membership and four default departments;
+   - rolls back the Auth user and name reservation if anything fails.
+3. The browser signs in and sends Firebase's verification email. Until the owner verifies, every API except `/api/admin/me` answers `403 EMAIL_NOT_VERIFIED` and the app shows a "verify your email" screen.
+4. After verification the owner lands on **Getting Started** (`/admin/onboarding`) → choose a plan (trial or paid, Razorpay) → office/GPS settings → departments → invite the team → teams.
+
+Only the person who registers an organization becomes its Super Admin. Nobody else ever gets `super_admin` without an existing Super Admin's explicit, confirmed action (invitation with `confirmSuperAdmin: true`, or Employee Management).
+
+### How HR, Tech, Managers and Employees are added
+- **Users & Invitations** (`/admin/invitations`, permission `employees.create`): email, name, role, department, designation. Roles you can invite are the ones you can assign (Super Admin: any; Admin: HR and below; HR: Manager, Tech, Employee).
+- The invitation lives in `organizations/{id}/invitations/{inviteId}` with only a **hash** of its secret, expires after 7 days, and can be renewed (new link) or withdrawn.
+- With `RESEND_API_KEY` + `EMAIL_FROM` the link is emailed; otherwise it's shown once to the admin to share.
+- `/invite?token=…` → the person sets name and password. The server finds the invitation from the token, checks the hash, locks it in a transaction (single use), reserves an employee seat, creates the account with the **invited** role and organization, and records the membership in `employees/{uid}`. Request parameters can't change the organization or role.
+- Employee Management → "Add employee" still works as before.
+
+### Roles
+| Role | Panel | Default access |
+|---|---|---|
+| `super_admin` | admin console | everything in their own organization, incl. billing and renaming the organization |
+| `admin` | admin console | everything except `billing.manage` (editable) |
+| `hr` | admin console | employees, attendance, leave, tasks, reports (editable) |
+| `manager`, `tech` | staff panel | own data + **My Team** for teams they lead (attendance today, open tasks, assign tasks to their members) |
+| `employee` | staff panel | own data only |
+
+Teams (`/admin/teams`, `organizations/{id}/teams`) have leads (Manager/Tech) and members. A lead only ever sees members of teams they lead.
+
+### How each organization's data stays isolated
+1. Every API verifies the Firebase ID token (revocation checked) — `requireUser` / `verifyFirebaseToken`.
+2. `organizationId`, role and employee ID come from **custom claims**, which only server code sets. Nothing the browser sends (body, query, headers) is used to pick the tenant; a request naming another organization is refused (`requireOrganizationAccess`).
+3. The organization's status is checked (a platform admin can suspend it); then the role/permission (`requireAdminPerm`, `requireRole`) and, for paid features, the subscription (`requireActiveSubscription`).
+4. Every query filters by the caller's `organizationId`, and every record fetched by ID is checked to belong to it (`verifyOrganizationOwnership`) — otherwise `404`.
+5. Firestore rules deny all direct client access, so the API is the only way in.
+
+Helpers: `src/lib/auth/guards.ts`. Tenant logic: `src/lib/organization/` (`core.ts` pure rules, `server.ts` Firestore, `status.ts` suspension).
+
+### Data model decision
+Existing CRM collections stay **top-level with an `organizationId` field** (`employees`, `attendance`, `employee_tasks`, `leave_requests`, `location_verifications`, `audit_logs`, …). They were already organization-scoped and every query already filters by it, so moving them under `organizations/{id}/…` would be a risky data migration with no security gain. New tenant data uses subcollections:
+
+| Path | Contents |
+|---|---|
+| `organizations/{organizationId}` | organizationId, organizationName, normalizedOrganizationName, ownerId, email, mobileNumber, industry, companySize, website, address, status, createdAt, updatedAt |
+| `organizations/{id}/invitations/{inviteId}` | email, name, role, department, designation, status, secretHash, invitedBy, expiresAt, acceptedAt, acceptedUid |
+| `organizations/{id}/teams/{teamId}` | name, description, department, leadUids[], memberUids[] |
+| `organization_registry/{sha256(name)}` | organizationId, normalizedName, status, ownerId (duplicate-name guard) |
+| `employees/{uid}` | the membership record: uid, organizationId, name, email, phone, role, department, designation, active, invitedBy, createdAt |
+| `company_settings/{id}`, `companies/{id}` | organization settings and subscription (see *Subscriptions & billing*) |
+
+No new composite indexes are needed (the new queries are equality-only, `array-contains`, or single-field order).
+
+### Migrating existing data
+```bash
+node scripts/migrate-organizations.mjs          # dry run: lists organizations, audits every tenant collection
+node scripts/migrate-organizations.mjs --apply  # backs up to scripts/backups/, creates missing organizations/{id} + registry entries, validates
+```
+It never reassigns or deletes data. Documents without an `organizationId` (or with an unknown one) are **listed for a manual decision** — they are not silently given to any organization. Run it on staging first.
+
+### Platform admin
+`node scripts/set-claims.mjs <email> --platform-admin on` → `/admin/platform` lists every organization's subscription; the company detail can **suspend / reactivate** an organization (`PATCH /api/platform/organizations/{id}`; members are refused until reactivated, nothing is deleted). Company Super Admins never get platform access.
+
+### API (new)
+| Method & path | Who | Purpose |
+|---|---|---|
+| `POST /api/organizations/signup` | public | register organization + owner |
+| `GET/PATCH /api/admin/organization` | admin (`settings.manage`; rename: super_admin) | organization profile |
+| `GET/POST /api/admin/invitations` | `employees.create` | list / invite |
+| `POST/DELETE /api/admin/invitations/{id}` | `employees.create` | new link / withdraw |
+| `GET/POST /api/invitations` | public (token) | preview / accept |
+| `GET/POST /api/admin/teams`, `PATCH/DELETE /api/admin/teams/{id}` | `departments.manage` | teams |
+| `GET/POST /api/employee/team` | manager, tech leads | team view / assign task to own team |
+| `PATCH /api/platform/organizations/{id}` | platform admin | suspend / reactivate |
+| `POST /api/billing/create-subscription`, `POST/DELETE /api/billing/change-plan` | `billing.manage` | aliases of `/subscription` and `/change` |
+| `GET /api/billing/payment-history`, `GET /api/billing/invoices[?id=inv_…]` | `billing.view` | payments, invoices (live Razorpay invoice link) |
+
+### Public pages
+`/` landing · `/features` · `/pricing` · `/login` · `/signup` · `/forgot-password` · `/invite` · `/terms` · `/privacy`. The Terms and Privacy texts are a **template** — have them reviewed and add your legal entity and grievance-officer details before launch.
+
+### Tests
+```bash
+npm test            # unit tests (incl. src/lib/organization/core.test.ts)
+npm run test:rules  # Firestore rules in the emulator: every collection denies direct client read/write/delete
+npm run test:e2e    # Auth + Firestore emulators + a real Next.js server on :3123 — signup, duplicates, email verification,
+                    # invitations, role escalation, org A vs org B, employee limit (incl. parallel), team leads,
+                    # attendance, GPS verification, webhook signature/duplicates, expiry
+```
+Both emulator suites need Java and `firebase-tools`; they use a `demo-` project and never touch real data.
+
 ## Subscriptions & billing (Razorpay)
+
+**Plans:** a **Free Trial** plan (₹0 for 7 days, up to 5 employees, once per company and owner, no payment details, never charged; started with `POST /api/billing/free-trial`, status `free_trial`) and the paid plans, which are **paid at checkout** — they have no trial period. When the free plan ends, paid features are restricted until a paid plan is bought; data is kept. Older notes below about a trial with a delayed first charge apply only to subscriptions created before this change.
 Company-based SaaS billing: one Razorpay subscription per company (= organization), shared by all its employees.
 
 **Plans** (defaults, editable by a platform admin; stored in `subscription_plans`): Starter ₹499/mo · 5 employees, Growth ₹999/mo · 15, Business ₹1,999/mo · 40. Yearly = 10 × monthly. Razorpay plans are created lazily (one per plan, cycle and price, guarded by a Firestore lock) and never duplicated; a price change creates a new Razorpay plan for new subscribers while existing ones keep the price they authorized.
@@ -189,7 +289,7 @@ Manual: subscribe with and without trial → `trialing`/`active`; successful ren
 ## Deployment
 1. Create the Firebase project, enable Email/Password sign-in, create a service account and fill `.env.local` (or the host's secret store).
 2. `firebase deploy --only firestore:rules,firestore:indexes`
-3. Bootstrap the Super Admin (above).
+3. Run `node scripts/migrate-organizations.mjs` (dry run, then `--apply`) if the project has data from before signup; set `APP_URL`, and optionally `RESEND_API_KEY` / `EMAIL_FROM` for invitation emails. Bootstrap a platform admin with `set-claims.mjs --platform-admin on`.
 4. Deploy the Next.js app (`npm run build && npm start`, or Vercel / Cloud Run / Firebase App Hosting) with the same env vars.
 5. Optional: enable App Check, schedule the retention job, put a WAF/edge rate limit in front when running several instances.
 6. Review Indian privacy/employment obligations with counsel and publish the transparency notice (System Settings → Privacy & data).

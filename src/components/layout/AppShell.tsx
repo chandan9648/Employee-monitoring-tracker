@@ -11,7 +11,8 @@ import { useAuth } from "@/components/auth/AuthGate";
 import { endSession } from "@/lib/monitoring/tracker-store";
 import { ConfirmHost, confirmDialog } from "@/components/ui/feedback";
 
-export type NavItem = { href: string; label: string; icon: string; exact?: boolean };
+/** `roles`: shown only to these roles (the API enforces the same rule). */
+export type NavItem = { href: string; label: string; icon: string; exact?: boolean; roles?: string[] };
 
 export const STAFF_NAV: NavItem[] = [
   { href: "/me", label: "Dashboard", icon: "space_dashboard", exact: true },
@@ -20,6 +21,7 @@ export const STAFF_NAV: NavItem[] = [
   { href: "/me/hours", label: "Working Hours", icon: "schedule" },
   { href: "/me/breaks", label: "Break Management", icon: "coffee" },
   { href: "/me/tasks", label: "My Tasks", icon: "task_alt" },
+  { href: "/me/team", label: "My Team", icon: "groups", roles: ["manager", "tech"] },
   { href: "/me/leave", label: "Leave Management", icon: "beach_access" },
   { href: "/me/performance", label: "My Performance", icon: "trending_up" },
   { href: "/me/notifications", label: "Notifications", icon: "notifications" },
@@ -64,7 +66,7 @@ export function AppShell({ nav, topbarExtra, children, variant = "admin", badges
     try {
       await endSession(); // closes the monitoring session so logout time is exact
       await signOut(auth);
-      router.replace("/");
+      router.replace("/login");
     } catch { setSigningOut(false); }
   }
   const isActive = (n: NavItem) => (n.exact ? pathname === n.href : pathname === n.href || pathname.startsWith(`${n.href}/`));

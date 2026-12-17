@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
   type BillingSnapshot, type PlanConfig, DEFAULT_PLANS, DEFAULT_POLICY, checkPlanChange, countsTowardSeats, evaluateAccess, liveReservations,
-  mapRazorpayStatus, monthlyRevenue, planForRazorpayId, seatCheck, toPaise, verifyCheckoutSignature, verifyWebhookSignature, webhookClaimDecision
+  isLive, mapRazorpayStatus, monthlyRevenue, planForRazorpayId, seatCheck, toPaise, verifyCheckoutSignature, verifyWebhookSignature, webhookClaimDecision
 } from "./core.ts";
 import { DEFAULT_ROLE_PERMISSIONS, resolvePermissions } from "../admin/permissions.ts";
 
@@ -55,6 +55,12 @@ test("access policy per status", () => {
   // Trial: until trial end (+ settlement window for the first charge).
   assert.equal(evaluateAccess(snap({ subscriptionStatus: "trialing", trialEndsAt: NOW + DAY }), NOW, ON).allowed, true);
   assert.equal(evaluateAccess(snap({ subscriptionStatus: "trialing", trialEndsAt: NOW - 3 * DAY }), NOW, ON).allowed, false);
+  // Free ₹0 plan: access until trialEndsAt exactly (no settlement window — nothing is charged), then expired.
+  const free = evaluateAccess(snap({ subscriptionStatus: "free_trial", trialEndsAt: NOW + DAY, employeeLimit: 5 }), NOW, ON);
+  assert.equal(free.allowed, true); assert.equal(free.canAddEmployees, true);
+  const freeOver = evaluateAccess(snap({ subscriptionStatus: "free_trial", trialEndsAt: NOW - 1 }), NOW, ON);
+  assert.equal(freeOver.allowed, false); assert.equal(freeOver.effectiveStatus, "expired");
+  assert.equal(isLive("free_trial"), false, "a free plan never blocks buying a paid plan");
   // Pending: grace period from when payments started failing.
   assert.equal(evaluateAccess(snap({ subscriptionStatus: "pending", pendingSince: NOW - DAY }), NOW, ON).allowed, true);
   assert.equal(evaluateAccess(snap({ subscriptionStatus: "pending", pendingSince: NOW - 4 * DAY }), NOW, ON).allowed, false);

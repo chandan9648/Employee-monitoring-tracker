@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, ErrorBox, Modal, PageHeader } from "@/components/ui/ui";
-import { PageSkeleton, toast } from "@/components/ui/feedback";
+import { PageSkeleton, confirmDialog, toast } from "@/components/ui/feedback";
 import { type Cycle, CycleToggle, type PublicPlan, PricingCards } from "@/components/billing/PricingCards";
 import type { BillingResp } from "@/components/billing/types";
 import { type CheckoutInfo, fmtDay, inr, openSubscriptionCheckout } from "@/lib/billing/checkout";
@@ -30,7 +30,7 @@ export default function Plans() {
     if (isCurrent) return <button className="btn btn-outline w-full" disabled><Icon name="check" size={18} />Your plan</button>;
     if (live && !canChange) return <button className="btn btn-outline w-full" disabled title="Plans can be changed on an active subscription">{b.subscriptionStatus === "trialing" ? "Available after the trial" : "Not available now"}</button>;
     const tooSmall = d.seatsUsed > p.employeeLimit;
-    const label = !live ? (d.trial.eligible ? `Start ${d.trial.days}-day free trial` : "Subscribe") : current && p.employeeLimit > current.employeeLimit ? "Upgrade" : current && p.employeeLimit < current.employeeLimit ? "Downgrade" : "Switch";
+    const label = !live ? (b.subscriptionStatus === "free_trial" ? "Upgrade — pay now" : "Buy now") : current && p.employeeLimit > current.employeeLimit ? "Upgrade" : current && p.employeeLimit < current.employeeLimit ? "Downgrade" : "Switch";
     return <button className={`btn w-full ${p.planId === "growth" ? "btn-primary" : "btn-outline"}`} disabled={!live && tooSmall} title={!live && tooSmall ? `You have ${d.seatsUsed} active employees` : undefined} onClick={() => setPick(p)}>{label}</button>;
   };
 
@@ -43,7 +43,8 @@ export default function Plans() {
       <CycleToggle value={c} onChange={setCycle} />
       <p className="text-sm text-muted">You have <b>{d.seatsUsed}</b> active employee{d.seatsUsed === 1 ? "" : "s"} (Super Admin accounts don’t count).</p>
     </div>
-    <PricingCards plans={d.plans.filter(p => p.isActive || p.planId === b.planId)} cycle={c} current={{ planId: live ? b.planId : null, cycle: b.billingCycle }} action={action} />
+    <PricingCards plans={d.plans.filter(p => p.isActive || p.planId === b.planId)} cycle={c} current={{ planId: live || b.subscriptionStatus === "free_trial" ? b.planId : null, cycle: b.billingCycle }} action={action}
+      free={d.freePlan.isActive && !live ? d.freePlan : null} freeAction={<FreeButton d={d} onDone={() => void r.reload()} />} />
     <p className="text-center text-xs text-subtle">Recurring payments are processed by Razorpay (cards, UPI AutoPay, e-mandate). We never see or store card numbers, CVV, UPI PINs or bank credentials. Cancel any time from Billing.</p>
     {pick && (live ? <ChangeModal d={d} plan={pick} cycle={c} onClose={() => setPick(null)} onDone={() => { setPick(null); void r.reload(); }} />
       : <SubscribeModal d={d} plan={pick} cycle={c} onClose={() => setPick(null)} />)}
@@ -52,24 +53,23 @@ export default function Plans() {
 
 function SubscribeModal({ d, plan, cycle, onClose }: { d: BillingResp; plan: PublicPlan; cycle: Cycle; onClose: () => void }) {
   const router = useRouter();
-  const [trial, setTrial] = useState(d.trial.eligible);
   const [busy, setBusy] = useState<"" | "create" | "checkout" | "verify">("");
   const [error, setError] = useState("");
   const price = cycle === "yearly" ? plan.yearlyPrice : plan.monthlyPrice;
   const paidThrough = d.billing.subscriptionStatus === "cancelled" && d.billing.currentPeriodEnd && d.billing.currentPeriodEnd > Date.now() ? d.billing.currentPeriodEnd : null;
-  const firstCharge = trial ? Date.now() + d.trial.days * 86_400_000 : paidThrough;
+  const firstCharge = paidThrough;
 
   async function start() {
     setError(""); setBusy("create");
     try {
-      const info = await api.post("/api/billing/subscription", { planId: plan.planId, billingCycle: cycle, trial }) as CheckoutInfo;
+      const info = await api.post("/api/billing/subscription", { planId: plan.planId, billingCycle: cycle }) as CheckoutInfo;
       setBusy("checkout");
       const res = await openSubscriptionCheckout(info);
       if (res.type === "dismissed") { toast.info("Checkout closed", "Nothing was charged. You can try again any time."); setBusy(""); return; }
       if (res.type === "failed") { setError(`${res.message} You can retry with another payment method.`); setBusy(""); return; }
       setBusy("verify");
       const v = await api.post("/api/billing/verify", res.response);
-      toast.success(info.isTrial ? "Trial started" : "Payment authorized", v.subscriptionStatus === "active" || v.subscriptionStatus === "trialing" ? "Your subscription is active." : "We’re confirming it with Razorpay; this page will update shortly.");
+      toast.success("Payment received", v.subscriptionStatus === "active" ? "Your subscription is active." : "We’re confirming it with Razorpay; this page will update shortly.");
       router.push("/admin/billing?welcome=1");
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn’t start checkout"); setBusy(""); }
   }
@@ -81,20 +81,17 @@ function SubscribeModal({ d, plan, cycle, onClose }: { d: BillingResp; plan: Pub
       <div><dt className="text-xs text-subtle">Billing</dt><dd>Automatic, every {cycle === "yearly" ? "year" : "month"}</dd></div>
       <div><dt className="text-xs text-subtle">First charge</dt><dd className="font-medium">{firstCharge ? fmtDay(firstCharge) : "Today, at checkout"}</dd></div>
     </dl>
-    {d.trial.eligible ? <label className="mt-4 flex items-start gap-2 rounded-lg border border-line p-3 text-sm">
-      <input type="checkbox" className="mt-0.5" checked={trial} onChange={e => setTrial(e.target.checked)} disabled={!!busy} />
-      <span><b>Start with a {d.trial.days}-day free trial.</b> You authorize the recurring payment now; nothing is charged until {fmtDay(Date.now() + d.trial.days * 86_400_000)}. Cancel before then and you won’t be charged.</span>
-    </label> : d.trial.reason && <p className="mt-4 text-xs text-subtle">{d.trial.reason}</p>}
+    {d.billing.subscriptionStatus === "free_trial" && <p className="mt-4 text-xs text-subtle">Your free plan ends as soon as this paid plan starts.</p>}
     <div className="mt-4 rounded-lg bg-surface-2 p-3 text-xs leading-relaxed text-muted">
       By continuing you authorize <b>{inr(price)}</b> to be charged {firstCharge ? `on ${fmtDay(firstCharge)}` : "now"} and then every {cycle === "yearly" ? "year" : "month"} until you cancel, through Razorpay (card, UPI AutoPay or e-mandate). Your bank may show a small temporary authorization amount, which is refunded. You can cancel any time from Billing; paid time is kept until the end of the period.
-      {paidThrough && !trial && <> Your current paid period runs until {fmtDay(paidThrough)}, so the new subscription starts then.</>}
+      {paidThrough && <> Your current paid period runs until {fmtDay(paidThrough)}, so the new subscription starts then.</>}
     </div>
     {error && <div className="mt-3"><Alert tone="rose">{error}</Alert></div>}
     <div className="mt-5 flex justify-end gap-2">
       <button className="btn btn-outline" onClick={onClose} disabled={!!busy}>Cancel</button>
       <button className="btn btn-primary" onClick={() => void start()} disabled={!!busy || !d.configured}>
         {busy ? <Icon name="progress_activity" size={18} className="animate-spin" /> : <Icon name="lock" size={18} />}
-        {busy === "create" ? "Preparing…" : busy === "checkout" ? "Waiting for Razorpay…" : busy === "verify" ? "Verifying…" : trial ? "Authorize & start trial" : "Continue to payment"}
+        {busy === "create" ? "Preparing…" : busy === "checkout" ? "Waiting for Razorpay…" : busy === "verify" ? "Verifying…" : `Pay ${inr(price)} now`}
       </button>
     </div>
   </Modal>;
@@ -148,4 +145,21 @@ function ChangeModal({ d, plan, cycle, onClose, onDone }: { d: BillingResp; plan
       <button className="btn btn-primary" onClick={() => void submit()} disabled={busy || (overLimit && when === "cycle_end" && !ack)}>{busy ? "Saving…" : when === "now" ? `${direction} now` : "Schedule change"}</button>
     </div>
   </Modal>;
+}
+
+/** Starts the ₹0 plan: no payment, no Razorpay; once per company. */
+function FreeButton({ d, onDone }: { d: BillingResp; onDone: () => void }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const b = d.billing;
+  if (b.subscriptionStatus === "free_trial") return <button className="btn btn-outline w-full" disabled><Icon name="check" size={18} />Active until {fmtDay(b.trialEndsAt)}</button>;
+  if (!d.canManage) return <button className="btn btn-outline w-full" disabled>Only a Super Admin can change billing</button>;
+  if (!d.trial.eligible) return <button className="btn btn-outline w-full" disabled title={d.trial.reason || undefined}>{b.trialUsed ? "Free plan already used" : "Not available"}</button>;
+  async function start() {
+    if (!(await confirmDialog({ title: `Start the free ${d.freePlan.days}-day plan?`, body: `All features for up to ${d.freePlan.employeeLimit} employees until ${fmtDay(Date.now() + d.freePlan.days * 86_400_000)}. No payment details are needed and nothing is charged. The free plan can be used only once.`, confirmLabel: "Start free plan" }))) return;
+    setBusy(true);
+    try { await api.post("/api/billing/free-trial", {}); toast.success("Free plan started", `Enjoy ${d.freePlan.days} days of Work Pulse Analyzer.`); onDone(); router.push("/admin/billing?welcome=1"); }
+    catch (e) { toast.error("Couldn’t start the free plan", e instanceof Error ? e.message : undefined); setBusy(false); }
+  }
+  return <button className="btn btn-accent w-full" disabled={busy || d.seatsUsed > d.freePlan.employeeLimit} onClick={() => void start()}>{busy ? "Starting…" : "Start free plan"}</button>;
 }

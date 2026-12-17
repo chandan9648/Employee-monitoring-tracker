@@ -33,7 +33,7 @@ export default function DepartmentsTeams() {
   const done = () => { setModal(null); void r.reload(); };
 
   return <div className="space-y-6">
-    <PageHeader title="Departments & Teams" subtitle="Departments, their heads, designations and the reporting hierarchy."
+    <PageHeader title="Departments" subtitle={<>Departments, their heads, designations and the reporting hierarchy. Teams with Manager/Tech leads are on <Link href="/admin/teams" className="text-brand-fg hover:underline">Teams</Link>.</>}
       actions={manage ? <button className="btn btn-primary" onClick={() => setModal({ kind: "form", dept: null })}><Icon name="add" size={18} />New department</button> : undefined} />
     <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
       <StatCard icon="corporate_fare" tone="blue" label="Departments" value={D.departments.length} />

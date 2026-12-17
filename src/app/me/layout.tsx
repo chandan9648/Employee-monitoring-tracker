@@ -1,5 +1,5 @@
 "use client";
-import { AuthGate } from "@/components/auth/AuthGate";
+import { AuthGate, useAuth } from "@/components/auth/AuthGate";
 import { AppShell, STAFF_NAV } from "@/components/layout/AppShell";
 import { ActivityTracker } from "@/components/monitoring/ActivityTracker";
 import { SessionChip } from "@/components/monitoring/SessionChip";
@@ -22,7 +22,9 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { unread, photo, subscriptionBlocked } = useEmployee();
-  return <AppShell nav={STAFF_NAV} variant="employee" photo={photo} badges={{ "/me/notifications": unread }}
+  const { claims } = useAuth();
+  const nav = STAFF_NAV.filter(n => !n.roles || n.roles.includes(claims.role));
+  return <AppShell nav={nav} variant="employee" photo={photo} badges={{ "/me/notifications": unread }}
     topbarExtra={<><SessionChip /><NotificationBell /></>}>
     {subscriptionBlocked ? <div className="card mx-auto mt-6 max-w-lg p-6 text-center">
       <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-300"><Icon name="lock" size={26} /></span>

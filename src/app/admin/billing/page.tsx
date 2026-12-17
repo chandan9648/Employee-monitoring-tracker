@@ -55,11 +55,11 @@ export default function Billing() {
     <StatusAlerts d={d} trialDaysLeft={trialDaysLeft} busy={busy} run={run} />
 
     {b.subscriptionStatus === "none" && !b.pendingSubscriptionId ? <Card><Empty icon="workspace_premium" title="No subscription yet">
-      Pick a plan to activate your CRM for the whole company.{d.trial.eligible && ` Start with a ${d.trial.days}-day free trial.`}
+      Pick a plan to activate your CRM for the whole company.{d.trial.eligible && d.freePlan.isActive && ` Or start the free plan: ${d.freePlan.days} days, ₹0, no payment details.`}
       <div className="mt-4"><Link href="/admin/billing/plans" className="btn btn-primary">See plans</Link></div>
     </Empty></Card> : <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon="workspace_premium" label="Current plan" value={d.plan?.name || "—"} sub={b.planAmount ? `${inrPaise(b.planAmount)} / ${b.billingCycle === "yearly" ? "year" : "month"}` : undefined} tone="violet" />
+        <StatCard icon="workspace_premium" label="Current plan" value={b.subscriptionStatus === "free_trial" ? d.freePlan.name : d.plan?.name || "—"} sub={b.subscriptionStatus === "free_trial" ? `₹0 · ends ${fmtDay(b.trialEndsAt)}` : b.planAmount ? `${inrPaise(b.planAmount)} / ${b.billingCycle === "yearly" ? "year" : "month"}` : undefined} tone="violet" />
         <StatCard icon="verified" label="Status" value={<StatusBadge status={status} />} sub={a.reason} tone={a.allowed ? "green" : "rose"} />
         <div className="card p-5">
           <div className="flex items-start justify-between gap-3"><p className="text-sm text-muted">Employee usage</p><span className="grid h-9 w-9 place-items-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-300"><Icon name="group" size={20} /></span></div>
@@ -126,6 +126,9 @@ function StatusAlerts({ d, trialDaysLeft, busy, run }: { d: BillingResp; trialDa
   const out: React.ReactNode[] = [];
   if (d.pendingSubscription && d.pendingSubscription.status === "created") out.push(<Alert key="created" tone="blue" action={<Link href="/admin/billing/plans" className="btn btn-sm btn-primary">Complete</Link>}>
     A checkout for the <b>{d.pendingSubscription.planId}</b> plan was started but not authorized yet. Nothing has been charged. Open Plans and choose it again to finish.</Alert>);
+  if (b.subscriptionStatus === "free_trial") out.push(a.allowed
+    ? <Alert key="free" tone="blue" action={d.canManage && <Link href="/admin/billing/plans" className="btn btn-sm btn-primary">Choose a paid plan</Link>}>Free plan: <b>{trialDaysLeft} day{trialDaysLeft === 1 ? "" : "s"} left</b> (until <b>{fmtDay(b.trialEndsAt)}</b>). Nothing will be charged automatically — buy a paid plan before then to keep access.</Alert>
+    : <Alert key="free" tone="rose" action={d.canManage && <Link href="/admin/billing/plans" className="btn btn-sm btn-primary">Buy a plan</Link>}>Your free plan has ended. Your data is kept — buy a paid plan to restore access.</Alert>);
   if (b.subscriptionStatus === "trialing") out.push(<Alert key="trial" tone="blue">Free trial: <b>{trialDaysLeft} day{trialDaysLeft === 1 ? "" : "s"} left</b>. Your first charge of <b>{inrPaise(b.planAmount)}</b> happens automatically on <b>{fmtDay(b.trialEndsAt)}</b> through the payment method you authorized. Cancel before then to avoid it.</Alert>);
   if (b.subscriptionStatus === "pending") out.push(<Alert key="pending" tone="amber" action={<button className="btn btn-sm btn-outline" disabled={!!busy} onClick={() => void run("sync", () => api.post("/api/billing/sync", {}), "Status refreshed")}>Check again</button>}>
     <b>Payment failed.</b> Razorpay will retry the charge automatically. To recover: make sure the card is valid and has funds, or that your UPI AutoPay / e-mandate is still active in your bank or UPI app. {a.accessUntil && <>Access continues until <b>{fmtDay(a.accessUntil)}</b>.</>} If retries keep failing, the subscription is halted and you can start a new one here.</Alert>);
