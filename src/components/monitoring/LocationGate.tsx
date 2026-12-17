@@ -7,6 +7,7 @@ import { auth } from "@/lib/firebase/client";
 import { monitoringFetch } from "@/lib/monitoring/client";
 import { restartTracker, useTracker } from "@/lib/monitoring/tracker-store";
 import { Icon } from "@/components/ui/Icon";
+import { confirmDialog } from "@/components/ui/feedback";
 
 type Step = "intro" | "permission" | "locating" | "checking" | "starting" | "verified" | "outside_radius" | "low_accuracy" | "denied" | "unavailable" | "timeout" | "unsupported" | "error";
 type Result = { distanceMeters: number; accuracyMeters: number; radiusMeters: number; maxAccuracyMeters: number };
@@ -77,7 +78,10 @@ function Gate() {
     return () => { cancelled = true; };
   }, [verify]);
 
-  async function leave() { await signOut(auth).catch(() => {}); router.replace("/login"); }
+  async function leave() {
+    if (!(await confirmDialog({ title: "Sign out?", body: "Your work session won’t start. You’ll need to sign in again and verify your location to begin work.", confirmLabel: "Sign out", tone: "danger" }))) return;
+    await signOut(auth).catch(() => {}); router.replace("/login");
+  }
 
   const inProgress = step in ORDER && step !== "verified";
   const failed = MESSAGES[step];

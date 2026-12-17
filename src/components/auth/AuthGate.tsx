@@ -5,6 +5,7 @@ import { auth } from "@/lib/firebase/client";
 import { useRouter } from "next/navigation";
 import type { User } from "firebase/auth";
 import { Loading } from "@/components/ui/ui";
+import { ConfirmHost, confirmDialog } from "@/components/ui/feedback";
 import { type Claims, isAdminRole, useAuthClaims } from "@/lib/monitoring/useAuthClaims";
 
 type AuthCtx = { user: User; claims: Claims };
@@ -58,6 +59,11 @@ function VerifyEmail({ user }: { user: User }) {
     catch (e) { setMsg((e as { code?: string }).code?.includes("too-many-requests") ? "Please wait a minute before requesting another email." : "Couldn’t send the email. Try again shortly."); }
     finally { setBusy(false); }
   }
+  async function leave() {
+    if (!(await confirmDialog({ title: "Sign out?", body: "Your email is still unverified. You can sign in again later and finish verification.", confirmLabel: "Sign out", tone: "danger" }))) return;
+    await signOut(auth).catch(() => {});
+    window.location.assign("/login");
+  }
   async function check() {
     setBusy(true); setMsg("");
     await user.reload().catch(() => {});
@@ -71,7 +77,8 @@ function VerifyEmail({ user }: { user: User }) {
     <div className="flex flex-wrap gap-2">
       <button className="btn btn-primary" disabled={busy} onClick={() => void check()}>I’ve verified my email</button>
       <button className="btn btn-outline" disabled={busy} onClick={() => void resend()}>Resend email</button>
-      <button className="btn btn-ghost" onClick={() => void signOut(auth).then(() => window.location.assign("/login"))}>Sign out</button>
+      <button className="btn btn-ghost" onClick={() => void leave()}>Sign out</button>
     </div>
+    <ConfirmHost />
   </div></div>;
 }

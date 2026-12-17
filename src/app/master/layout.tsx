@@ -9,6 +9,7 @@ import { useAuthClaims } from "@/lib/monitoring/useAuthClaims";
 import { homeFor } from "@/components/auth/AuthGate";
 import { Icon } from "@/components/ui/Icon";
 import { Loading, ThemeToggle } from "@/components/ui/ui";
+import { ConfirmHost, Toaster, confirmDialog } from "@/components/ui/feedback";
 
 /**
  * Master Admin (SaaS operator) area. Only accounts with the `platformAdmin` claim may open it; every API it calls
@@ -22,6 +23,11 @@ export default function MasterLayout({ children }: { children: React.ReactNode }
     if (!user) router.replace("/login");
     else if (claims && !claims.platformAdmin) router.replace(claims.organizationId ? homeFor(claims.role) : "/login");
   }, [ready, user, claims, router]);
+  async function logout() {
+    if (!(await confirmDialog({ title: "Sign out of Master Admin?", body: "You’ll need to sign in again to manage companies and subscriptions.", confirmLabel: "Sign out", tone: "danger" }))) return;
+    await signOut(auth).catch(() => {});
+    window.location.assign("/login");
+  }
   if (!ready || !user || !claims?.platformAdmin) return <div className="min-h-screen"><Loading /></div>;
 
   return <div className="min-h-screen bg-bg">
@@ -35,9 +41,10 @@ export default function MasterLayout({ children }: { children: React.ReactNode }
         {claims.organizationId && <Link href="/admin" className="btn btn-ghost btn-sm hidden sm:inline-flex"><Icon name="apartment" size={18} />My company</Link>}
         <span className="hidden max-w-56 truncate text-xs text-muted md:block">{user.email}</span>
         <ThemeToggle />
-        <button className="btn btn-outline btn-sm" onClick={() => void signOut(auth).then(() => window.location.assign("/login"))}><Icon name="logout" size={18} />Sign out</button>
+        <button className="btn btn-outline btn-sm" onClick={() => void logout()}><Icon name="logout" size={18} />Sign out</button>
       </div>
     </header>
     <main className="mx-auto max-w-7xl p-3 sm:p-4 lg:p-6">{children}</main>
+    <Toaster /><ConfirmHost />
   </div>;
 }
